@@ -140,7 +140,5 @@ def test_check_result_reports_empty_user_prompt() -> None:
         assert result.status_code == 200
         prompt = result.json()["prompt"]
         assert prompt["asset_id"] == "user"
-        assert (
-            prompt["system_prompt"].strip()
-            == prompt_assets.MANDATORY_RULES.strip()
-        )
+        assert prompt_assets.MANDATORY_RULES.strip() in prompt["system_prompt"]
+        assert "Выбранный закон: 44-ФЗ" in prompt["system_prompt"]

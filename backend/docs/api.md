@@ -193,10 +193,7 @@ CLI: `python -m app.example_corpus list` и
 `PRECHECK_DB_PATH` (по умолчанию `data/precheck.sqlite3`, файл исключён из git).
 Результат доступен после перезапуска процесса.
 
-Реестр `data/normative-registry.json` содержит три синтетические записи
-`SYNTH-DEMO` (п. 1–п. 3) для демонстрации схемы; это не нормативный акт. Поля
-`regulation` с непроверенной парой `code`/`clause` удаляются, причина добавляется
-в `warnings`. Схема реестра — в [normative-citations](normative-citations.md).
+Форма POST /api/checks принимает поле procurement_law со значением 44-ФЗ (по умолчанию) или 223-ФЗ. Закон сохраняется в результате. При 223-ФЗ положение заказчика можно загрузить с остальными файлами. Проверка ссылок использует только записи выбранного закона из data/normative-registry.json. Неизвестные пары код/пункт удаляются из поля regulation с предупреждением. Схема реестра — в [normative-citations](normative-citations.md).
 
 ## 5. Статусы и режимы — коротко
 
