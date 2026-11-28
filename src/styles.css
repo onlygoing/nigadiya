@@ -222,6 +222,10 @@ p { margin: 0; }
 .findings-table th:nth-child(2) { width: 20%; }
 .findings-table th:nth-child(3) { width: 22%; }
 .findings-table th:nth-child(4) { width: 26%; }
+.findings-table th:nth-child(2),
+.findings-table td:nth-child(2) { background: #fbe3df; }
+.findings-table th:nth-child(3),
+.findings-table td:nth-child(3) { background: #fff4c2; }
 .findings-table td:nth-child(2) b { font-family: var(--display); font-size: 12px; font-weight: 900; }
 .source-list { display: flex; flex-direction: column; gap: 8px; }
 .source-link {
