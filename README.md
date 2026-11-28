@@ -149,6 +149,8 @@ python -m app.reference_db show criteria-demo-01
    `conflict_between_uploaded_documents` и показывает обе цитаты.
 3. Затем те же роли сравниваются с каждым примером из архива; отличия дают
    `different_from_example`, отсутствие факта — `missing_in_uploaded_package`.
+   Отсутствие роли в образце фиксируется как `missing_in_example` и остаётся
+   справочным: не меняет итоговый статус сверки.
 4. Все расхождения попадают в поле `example_comparison` ответа и в раздел
    «Примеры» интерфейса. Источник указывается для каждой стороны сравнения.
    В интерфейсе набор критериев загружается отдельным полем «Набор критериев
@@ -306,7 +308,7 @@ git; ключи в репозиторий не коммитятся. Если н
 
 Проверки запускались локально 29 ноября 2026 года:
 
-* `python -m pytest -q` в `backend/` — **104 passed** (Python 3.14.9).
+* `python -m pytest -q` в `backend/` — **105 passed** (Python 3.14.9).
 * `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
 * `python -m app.reference_db init/list/show` — база эталонов создаётся и
   читается; сверка демо-пакета даёт `match`, `mismatch` и `conflict` с источниками.

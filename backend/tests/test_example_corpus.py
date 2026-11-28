@@ -6,7 +6,7 @@ import json
 import zipfile
 from pathlib import Path
 
-from app import example_corpus
+from app import documents, example_corpus
 from app.checks import DISCLAIMER, create_check
 from app.criteria import parse_criteria
 from app.models import Document
@@ -144,6 +144,11 @@ def test_all_discrepancy_kinds_are_collected(tmp_path, monkeypatch):
         "different_from_example",
     }
     assert report["examples_count"] == 2
+
+
+def test_russian_file_names_are_typed() -> None:
+    assert documents.infer_document_type("Контракт.docx") == "contract"
+    assert documents.infer_document_type("ТЗ.txt") == "protocol"
 
 
 def test_check_result_contains_example_comparison(tmp_path, monkeypatch):

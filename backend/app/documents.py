@@ -9,6 +9,17 @@ from pathlib import Path
 from .models import Document
 
 TYPE_PREFIXES = ("contract", "act", "protocol", "invoice", "waybill")
+TYPE_PREFIX_ALIASES = {
+    "договор": "contract",
+    "контракт": "contract",
+    "акт": "act",
+    "протокол": "protocol",
+    "счёт": "invoice",
+    "счет": "invoice",
+    "накладная": "waybill",
+    "техзадание": "protocol",
+    "тз": "protocol",
+}
 PAGE_MARKER = re.compile(r"^\s*---\s*page\s+(\d+)\s*---\s*$", re.IGNORECASE | re.MULTILINE)
 
 
@@ -17,6 +28,9 @@ def infer_document_type(name: str) -> str:
     for prefix in TYPE_PREFIXES:
         if stem.startswith(prefix):
             return prefix
+    for prefix, value in TYPE_PREFIX_ALIASES.items():
+        if stem.startswith(prefix):
+            return value
     return "other"
 
 

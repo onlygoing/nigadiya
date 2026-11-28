@@ -196,6 +196,13 @@ const gisFinding: Finding = {
   ],
 };
 
+const demoExampleComparison: ExampleComparison = {
+  status: "no_criteria",
+  discrepancies: [],
+  disclaimer:
+    "Демо-режим не выполняет сверку с архивом примеров. Загрузите критерии JSON и запустите реальную проверку.",
+};
+
 export function demoResponse(scenario: DemoScenario): CheckResponse {
   if (scenario === "error") {
     return {
@@ -205,9 +212,19 @@ export function demoResponse(scenario: DemoScenario): CheckResponse {
     };
   }
   if (scenario === "clean") {
-    return { id: "demo-01", status: "completed", findings: [] };
+    return {
+      id: "demo-01",
+      status: "completed",
+      findings: [],
+      example_comparison: demoExampleComparison,
+    };
   }
-  return { id: "demo-01", status: "completed", findings: [gisFinding] };
+  return {
+    id: "demo-01",
+    status: "completed",
+    findings: [gisFinding],
+    example_comparison: demoExampleComparison,
+  };
 }
 
 export function wait(ms: number) {

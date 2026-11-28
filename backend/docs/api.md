@@ -85,7 +85,7 @@ uvicorn app.main:app --reload
 |---|---|---|
 | `check_id` | string | Идентификатор проверки, совпадает с запрошенным. |
 | `status` | string | `completed` или `failed`. При `failed` смотрите `error`. |
-| `mode` | string | `demo` — модель не вызывалась; `model` — замечания получены от настроенной модели. |
+| `mode` | string | `demo` — модель не вызывалась; `local`, `global` или `hybrid` — замечания получены от соответствующих моделей. |
 | `model_called` | boolean | `true`, если был выполнен вызов модели. В демо-режиме `false`. |
 | `findings` | array | Замечания. Пустой массив означает «замечаний не найдено», а не «закупка корректна». Формат — раздел 4. |
 | `documents` | array | Документы проверки: `file_name`, `document_id`, `document_type`, `pages` (число страниц), `status` (`read`). |
@@ -93,7 +93,10 @@ uvicorn app.main:app --reload
 | `notes` | array | Дополнительные заметки от модели; в демо-режиме пусто. |
 | `gaps` | array | Пробелы, отмеченные моделью; в демо-режиме пусто. |
 | `error` | string или `null` | Причина неудачи; заполнен при `failed`. |
-| `criteria_set_id` | string или `null` | `criteria_set_id` из переданного JSON; `null`, если критерии не загружались. |
+| `criteria_set_id` | string или `null` | `criteria_set_id` из переданного JSON; `null`, если критерии не загружались. Присутствует и при `failed`. |
+| `prompt` | object или `null` | Метаданные системного промпта: `asset_id` (`custom`, `default` или id пресета), `label`, `system_prompt`. Присутствует и при `failed`. |
+| `models` | array<string> | Какие модели реально вызывались. |
+| `privacy` | string или `null` | Уровень маскирования: `off`, `balanced`, `strict`. |
 | `reference` | object или `null` | Сверка с эталонами из SQLite. `null`, если для набора критериев нет эталона. Поля: `criteria_set_id`, `title`, `status`, `summary`, `checks[]`. |
 | `example_comparison` | object или `null` | Сверка загруженных документов между собой и с архивом готовых примеров. `null`, если критерии не загружены. Поля: `status`, `archive`, `examples_count`, `observations[]`, `discrepancies[]`, `disclaimer`. |
 | `disclaimer` | string | Предупреждение, что результат сгенерирован ИИ и не является юридическим заключением. Дублируется в интерфейсе и экспорте. |
@@ -120,7 +123,14 @@ uvicorn app.main:app --reload
 
 * `missing_in_uploaded_package` — факт не найден в загруженном комплекте;
 * `conflict_between_uploaded_documents` — в комплекте указаны разные значения;
-* `different_from_example` — значение отличается от значения в примере.
+* `different_from_example` — значение отличается от значения в примере;
+* `missing_in_example` — в примере нет подтверждения роли. Это справочная
+  информация и не меняет `example_comparison.status`.
+
+`example_comparison.status` принимает значения `checked`, `conflict`,
+`no_criteria` (загруженный JSON критериев отсутствует) и `empty` (нет
+документов). Для `no_criteria`/`empty` поля `archive` и `examples_count`
+могут отсутствовать.
 
 Каждый элемент `sources[]` — это `origin` (`uploaded` или `example`), `role`,
 `value`, `unit` и `source` с `document_id`, `document_type`, `page`, `fragment`.
@@ -195,7 +205,7 @@ CLI: `python -m app.example_corpus list` и
 | `completed` | `status` | Проверка завершена | Прочитать `findings`, `documents`, `warnings`. |
 | `failed` | `status` | Проверка не выполнена | Прочитать `error`, исправить входные данные. |
 | `demo` | `mode` | Ключ модели не задан | Показывать как демонстрационный прогон. |
-| `model` | `mode` | Модель настроена и вызвана | Цитаты всё равно проходят верификацию. |
+| `local` / `global` / `hybrid` | `mode` | Модель настроена и вызвана | Цитаты всё равно проходят верификацию. |
 | `true` / `false` | `model_called` | Был ли вызов модели | Использовать вместе с `mode`. |
 | `404` | HTTP-код `GET` | Неизвестный `check_id` | Проверить идентификатор из ответа `POST`. |
 

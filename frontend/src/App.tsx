@@ -68,6 +68,7 @@ const EXAMPLE_KIND_LABEL: Record<string, string> = {
   missing_in_uploaded_package: "Нет в загруженном комплекте",
   conflict_between_uploaded_documents: "Расхождение внутри комплекта",
   different_from_example: "Отличается от примера",
+  missing_in_example: "В примере нет подтверждения роли",
 };
 
 function demoFiles(): File[] {

@@ -207,7 +207,7 @@ def compare_with_examples(
                 elif values and not example_values:
                     discrepancies.append(
                         {
-                            "kind": "different_from_example",
+                            "kind": "missing_in_example",
                             "criterion_id": criterion.id,
                             "title": criterion.title,
                             "role": role,
@@ -221,7 +221,12 @@ def compare_with_examples(
                         }
                     )
 
-    status = "conflict" if discrepancies else "checked"
+    blocking = [
+        item
+        for item in discrepancies
+        if item["kind"] != "missing_in_example"
+    ]
+    status = "conflict" if blocking else "checked"
     return {
         "status": status,
         "archive": str(EXAMPLE_ZIP),
