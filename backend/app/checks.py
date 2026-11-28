@@ -13,20 +13,10 @@ from . import analogs as analogs_module
 from . import example_corpus, model as model_module
 from . import prompt_assets, reference_db, storage
 from .criteria import parse_criteria, parse_criteria_data
-from .documents import infer_document_type, split_pages, _read_text
+from .documents import SUPPORTED_SUFFIXES, infer_document_type, split_pages, _read_text
 from .findings import analyze_documents, validate_regulations, verify_quotes
 from .models import Document
 
-SUPPORTED_SUFFIXES = (
-    ".txt",
-    ".md",
-    ".docx",
-    ".xlsx",
-    ".pdf",
-    ".html",
-    ".htm",
-    ".xml",
-)
 REGISTRY_PATH = Path(__file__).resolve().parent.parent / "data" / "normative-registry.json"
 DISCLAIMER = (
     "Результаты сгенерированы ИИ и носят информационный характер. "

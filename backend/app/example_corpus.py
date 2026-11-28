@@ -19,7 +19,7 @@ from .models import CriteriaSet, Document, Fact
 
 RESOURCES_DIR = Path(__file__).resolve().parent.parent / "resources"
 EXAMPLE_ZIP = RESOURCES_DIR / "examples" / "contracts.zip"
-SUPPORTED_SUFFIXES = {".txt", ".md", ".docx", ".xlsx", ".pdf", ".html", ".htm", ".xml"}
+SUPPORTED_SUFFIXES = documents.SUPPORTED_SUFFIXES
 MAX_FILES = 8
 MAX_PAGES = 8
 DISCLAIMER = (

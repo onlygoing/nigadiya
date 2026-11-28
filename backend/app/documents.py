@@ -2,12 +2,45 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 from .models import Document
 
+PLAIN_SUFFIXES = {
+    ".txt",
+    ".md",
+    ".text",
+    ".log",
+    ".sql",
+    ".ini",
+    ".cfg",
+    ".json",
+    ".yaml",
+    ".yml",
+}
+DELIMITED_SUFFIXES = {".csv", ".tsv"}
+SUPPORTED_SUFFIXES = (
+    PLAIN_SUFFIXES
+    | DELIMITED_SUFFIXES
+    | {
+        ".docx",
+        ".xlsx",
+        ".pdf",
+        ".html",
+        ".htm",
+        ".xml",
+        ".rtf",
+        ".odt",
+        ".ods",
+        ".pptx",
+    }
+)
 TYPE_PREFIXES = ("contract", "act", "protocol", "invoice", "waybill")
 TYPE_PREFIX_ALIASES = {
     "договор": "contract",
@@ -34,10 +67,97 @@ def infer_document_type(name: str) -> str:
     return "other"
 
 
+def _local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _read_delimited(path: Path) -> str:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    delimiters = [",", ";", "\t"]
+    delimiter = max(delimiters, key=raw[:4096].count) or ","
+    reader = csv.reader(io.StringIO(raw), delimiter=delimiter)
+    return "\n".join(" | ".join(row) for row in reader)
+
+
+def _read_rtf(path: Path) -> str:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    raw = re.sub(r"\\'([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), raw)
+    raw = re.sub(r"\\[a-zA-Z]+-?\d*\s?", " ", raw)
+    return re.sub(r"[{}]", "", raw)
+
+
+def _read_odt(path: Path) -> str:
+    with zipfile.ZipFile(path) as archive:
+        root = ET.fromstring(archive.read("content.xml"))
+    parts = []
+    for element in root.iter():
+        if _local_name(element.tag) in {"p", "h"}:
+            text = "".join(element.itertext()).strip()
+            if text:
+                parts.append(text)
+    return "\n".join(parts)
+
+
+def _read_ods(path: Path) -> str:
+    with zipfile.ZipFile(path) as archive:
+        root = ET.fromstring(archive.read("content.xml"))
+    parts: list[str] = []
+    tables = [e for e in root.iter() if _local_name(e.tag) == "table"]
+    for number, table in enumerate(tables, start=1):
+        parts.append(f"--- page {number} ---")
+        for row in table.iter():
+            if _local_name(row.tag) != "table-row":
+                continue
+            cells: list[str] = []
+            for cell in row:
+                if _local_name(cell.tag) not in {"table-cell", "covered-table-cell"}:
+                    continue
+                value = " ".join(
+                    "".join(child.itertext()).strip()
+                    for child in cell.iter()
+                    if _local_name(child.tag) == "p"
+                )
+                cells.append(value)
+            if cells:
+                parts.append(" | ".join(cells))
+    return "\n".join(parts)
+
+
+def _read_pptx(path: Path) -> str:
+    with zipfile.ZipFile(path) as archive:
+        names = [
+            name
+            for name in archive.namelist()
+            if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
+        ]
+        names.sort(key=lambda name: int(re.search(r"\d+", name).group()))
+        parts: list[str] = []
+        for number, name in enumerate(names, start=1):
+            root = ET.fromstring(archive.read(name))
+            texts = [
+                element.text
+                for element in root.iter()
+                if _local_name(element.tag) == "t" and element.text
+            ]
+            parts.append(f"--- page {number} ---")
+            parts.append(" ".join(texts))
+    return "\n".join(parts)
+
+
 def _read_text(path: Path) -> str:
     suffix = path.suffix.lower()
-    if suffix in {".txt", ".md"}:
-        return path.read_text(encoding="utf-8")
+    if suffix in PLAIN_SUFFIXES:
+        return path.read_text(encoding="utf-8", errors="replace")
+    if suffix in DELIMITED_SUFFIXES:
+        return _read_delimited(path)
+    if suffix == ".rtf":
+        return _read_rtf(path)
+    if suffix == ".odt":
+        return _read_odt(path)
+    if suffix == ".ods":
+        return _read_ods(path)
+    if suffix == ".pptx":
+        return _read_pptx(path)
     if suffix == ".docx":
         from docx import Document as DocxDocument
 
@@ -128,7 +248,7 @@ def load_documents(package_dir: str | Path) -> list[Document]:
     else:
         files = []
         for path in sorted(root.iterdir()):
-            if path.is_file() and path.suffix.lower() in {".txt", ".md", ".docx", ".xlsx", ".pdf"}:
+            if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES:
                 files.append((path.name, path.stem, infer_document_type(path.name)))
 
     documents: list[Document] = []
