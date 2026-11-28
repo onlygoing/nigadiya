@@ -224,7 +224,7 @@ def create_check(
         analyzed = analyze_documents(documents, file_names, payload)
         checked, regulation_warnings = validate_regulations(analyzed, registry)
         warnings.extend(regulation_warnings)
-        findings = analogs_module.attach_analogs(verify_quotes(checked, documents))
+        findings = analogs_module.attach_analogs(verify_quotes(checked, documents, file_names))
         pages = {
             document.document_id: {
                 "file_name": file_names[document.document_id],

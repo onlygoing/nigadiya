@@ -58,9 +58,11 @@ def api_health() -> dict[str, str]:
 
 
 @app.get("/api/models/status")
-def models_status() -> dict[str, bool]:
+def models_status() -> dict[str, bool | str]:
     """Reachability of the local and global endpoints from the backend."""
-    return asyncio.run(ModelRouter(ModelConfig.from_env()).status())
+    config = ModelConfig.from_env()
+    status = asyncio.run(ModelRouter(config).status())
+    return {**status, "local_model": config.local.model}
 
 
 @app.get("/api/prompts")

@@ -30,7 +30,7 @@ function mockFetch(chatPost?: unknown) {
     const url = String(input);
     const method = init?.method ?? "GET";
     if (url.endsWith("/models/status")) {
-      return jsonResponse({ local: true, global: false });
+      return jsonResponse({ local: true, global: false, local_model: "gemma4:e4b" });
     }
     if (url.endsWith("/prompts")) return jsonResponse(PROMPTS);
     if (url.endsWith("/chat") && method === "GET") return jsonResponse([]);
@@ -147,6 +147,8 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
     });
+    expect(screen.getByLabelText("Имя локальной модели")).toHaveValue("gemma4:e4b");
+    fireEvent.click(screen.getByLabelText("Использовать демоответ"));
     fireEvent.click(screen.getByRole("button", { name: "Подставить демо-комплект" }));
     fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
 

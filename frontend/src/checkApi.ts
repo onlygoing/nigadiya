@@ -25,6 +25,7 @@ export interface PromptAsset {
 }
 
 export interface ModelsStatus {
+  local_model?: string;
   local: boolean;
   global: boolean;
 }

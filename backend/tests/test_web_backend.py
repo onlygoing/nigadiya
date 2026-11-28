@@ -166,3 +166,17 @@ def test_working_days_and_stages_are_extracted():
 
     assert [f.value for f in extract_facts(criteria.criteria[0], documents)["term"]] == [10.0]
     assert [f.value for f in extract_facts(criteria.criteria[1], documents)["stages"]] == [3.0]
+
+
+def test_verified_quote_can_resolve_upload_name_when_model_used_page_heading():
+    from dataclasses import replace
+    from app.models import Document
+
+    doc = Document(document_id="contract", document_type="contract", pages=["Цена включает налог."])
+    source = FindingSource(file_name="contract", document_id="Заголовок", document_type="contract", page=1, quote="Цена включает налог.")
+    finding = Finding(id="F-1", kind="ambiguity", fragment="", what_is_wrong="", why_it_matters="", suggested_fix="", sources=[source])
+    resolved = verify_quotes([finding], [doc], {"contract": "contract.pdf"})
+    assert resolved[0].sources[0].document_id == "contract"
+    assert resolved[0].sources[0].file_name == "contract.pdf"
+    finding.sources = [replace(source, quote="Другая формулировка.")]
+    assert verify_quotes([finding], [doc], {"contract": "contract.pdf"}) == []

@@ -75,7 +75,7 @@ class Finding:
 
 
 def verify_quotes(
-    findings: Iterable[Finding], documents: Iterable[Document]
+    findings: Iterable[Finding], documents: Iterable[Document], file_names: dict[str, str] | None = None
 ) -> list[Finding]:
     """Keep only findings with at least one quote that is literally in the text."""
     by_id = {document.document_id: document for document in documents}
@@ -85,6 +85,13 @@ def verify_quotes(
         verified_sources: list[FindingSource] = []
         for source in finding.sources:
             document = by_id.get(source.document_id)
+            if document is None and source.file_name and file_names:
+                # Some models return the heading as document_id and the
+                # actual upload ID or filename in file_name.
+                matches = [doc for doc_id, doc in by_id.items()
+                           if source.file_name in (doc_id, file_names.get(doc_id))]
+                if len(matches) == 1:
+                    document = matches[0]
             if document is None:
                 continue
             if not 1 <= source.page <= len(document.pages):
@@ -99,7 +106,7 @@ def verify_quotes(
             anchor = _normalize(source.anchor)
             if anchor and _ANCHOR.fullmatch(anchor) and anchor not in page_text:
                 continue
-            verified_sources.append(replace(source, verified=True))
+            verified_sources.append(replace(source, verified=True, document_id=document.document_id, file_name=(file_names or {}).get(document.document_id, source.file_name)))
         if verified_sources:
             verified_findings.append(replace(finding, sources=verified_sources))
     return verified_findings

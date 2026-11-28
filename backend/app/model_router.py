@@ -138,6 +138,26 @@ class ModelRouter:
     async def _call(endpoint: EndpointConfig | None, system: str, user: str) -> dict:
         if endpoint is None:
             raise ValueError("Model endpoint is not configured")
+        # The Windows launcher uses native Ollama with Gemma. Request the final
+        # JSON directly so reasoning does not exhaust the response budget.
+        if endpoint.base_url.rstrip("/") in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"} and endpoint.model.startswith("gemma4:"):
+            async with httpx.AsyncClient(timeout=300.0, trust_env=False) as client:
+                response = await client.post(
+                    endpoint.base_url.removesuffix("/v1") + "/api/chat",
+                    json={
+                        "model": endpoint.model,
+                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                        "format": "json",
+                        "stream": False,
+                        "think": False,
+                        "options": {"temperature": 0, "num_predict": 3600},
+                    },
+                )
+                response.raise_for_status()
+                payload = json.loads(response.json()["message"]["content"])
+                if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
+                    raise ValueError("Модель вернула отчёт без списка замечаний")
+                return payload
         async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(
                 f"{endpoint.base_url}/chat/completions",

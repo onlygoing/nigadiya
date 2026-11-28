@@ -248,7 +248,8 @@ def test_models_status_endpoint(monkeypatch):
     monkeypatch.setattr(ModelRouter, "status", fake_status)
     response = _client().get("/api/models/status")
     assert response.status_code == 200
-    assert response.json() == {"local": True, "global": False}
+    from app.model_config import ModelConfig
+    assert response.json() == {"local": True, "global": False, "local_model": ModelConfig.from_env().local.model}
 
 
 def test_unknown_check_returns_readable_error():

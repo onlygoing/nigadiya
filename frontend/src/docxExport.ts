@@ -78,7 +78,7 @@ export async function createReportDocx(response: CheckResponse): Promise<Blob> {
   ];
 
   if (findings.length === 0) {
-    children.push(new Paragraph({ text: "Замечаний не найдено." }));
+    children.push(new Paragraph({ text: response.modelCalled === false ? "ИИ-проверка не выполнена." : "Замечаний не найдено." }));
   } else {
     children.push(
       new Table({

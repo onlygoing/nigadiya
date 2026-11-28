@@ -141,13 +141,13 @@ export default function App() {
   const [procurementLaw, setProcurementLaw] = useState<"44-ФЗ" | "223-ФЗ">("44-ФЗ");
   const [modelCalled, setModelCalled] = useState<boolean>();
   const [resultLaw, setResultLaw] = useState<CheckResponse["procurementLaw"]>();
-  const [demoMode, setDemoMode] = useState(true);
+  const [demoMode, setDemoMode] = useState(false);
   const [scenario, setScenario] = useState<DemoScenario>("gis");
   const [apiBase, setApiBase] = useState("/api");
-  const [mode, setMode] = useState<ModelMode>("hybrid");
+  const [mode, setMode] = useState<ModelMode>("local");
   const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevel>("balanced");
-  const [localBaseUrl, setLocalBaseUrl] = useState("http://ollama:11434/v1");
-  const [localModel, setLocalModel] = useState("qwen2.5:3b");
+  const [localBaseUrl, setLocalBaseUrl] = useState("");
+  const [localModel, setLocalModel] = useState<string | null>(null);
   const [globalApiKey, setGlobalApiKey] = useState("");
   const [globalBaseUrl, setGlobalBaseUrl] = useState("");
   const [globalModel, setGlobalModel] = useState("");
@@ -287,7 +287,7 @@ export default function App() {
       setNotice(
         next.findings?.length
           ? `Проверка завершена: замечаний ${next.findings.length}.`
-          : "Проверка завершена: замечаний нет.",
+          : next.modelCalled === false ? "ИИ-проверка не выполнена." : "Замечаний с подтверждёнными цитатами не найдено.",
       );
     }
   }
@@ -344,7 +344,7 @@ export default function App() {
           procurementLaw,
           privacyLevel,
           localBaseUrl,
-          localModel,
+          localModel: localModel || undefined,
           globalApiKey,
           globalBaseUrl,
           globalModel,
@@ -398,14 +398,14 @@ export default function App() {
   function exportText() {
     const text = findings.length
       ? findings.map(findingText).join("\n\n---\n\n")
-      : "Замечаний нет.";
+      : modelCalled === false ? "ИИ-проверка не выполнена." : "Замечаний с подтверждёнными цитатами не найдено.";
     download("check-report.txt", text, "text/plain;charset=utf-8");
   }
 
   async function copyText() {
     const text = findings.length
       ? findings.map(findingText).join("\n\n---\n\n")
-      : "Замечаний нет.";
+      : modelCalled === false ? "ИИ-проверка не выполнена." : "Замечаний с подтверждёнными цитатами не найдено.";
     try {
       await navigator.clipboard.writeText(text);
       setNotice("Текст отчёта скопирован.");
@@ -600,15 +600,15 @@ export default function App() {
                 Базовый URL локальной модели
                 <input
                   value={localBaseUrl}
-                  placeholder="http://ollama:11434/v1"
+                  placeholder="Адрес из настроек сервера"
                   onChange={(event) => setLocalBaseUrl(event.target.value)}
                 />
               </label>
               <label className="input-line">
                 Имя локальной модели
                 <input
-                  value={localModel}
-                  placeholder="qwen2.5:3b"
+                  value={localModel ?? modelsStatus?.local_model ?? ""}
+                  placeholder="Модель из настроек сервера"
                   onChange={(event) => setLocalModel(event.target.value)}
                 />
               </label>
@@ -774,8 +774,8 @@ export default function App() {
 
             {status === "completed" && findings.length === 0 ? (
               <div className="empty-box">
-                <b>Проверка завершилась без замечаний</b>
-                <p className="muted">Замечаний нет — это корректный результат.</p>
+                <b>{modelCalled === false ? "ИИ-проверка не выполнена" : "Замечаний с подтверждёнными цитатами не найдено"}</b>
+                <p className="muted">{modelCalled === false ? "Проверьте настройки модели и повторите проверку." : "Сверьте результат с исходным документом."}</p>
               </div>
             ) : status === "completed" ? (
               <div className="table-wrap">
