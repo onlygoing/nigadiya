@@ -79,7 +79,7 @@ formula     := { "expr": expr, "expected_unit": unit, "compare": compare }
 | `19 подтверждённых позиций` | `19` | `count` |
 | `0,95` | `0.95` | `ratio` |
 
-Десятичная запятая → точка; пробелы-разделители удаляются. Если единица не распознана — факт не создаётся, в `gaps` добавляется `reason: "unit_unresolved"`. Допускается только конвертация из единиц, явно описанных в `units`; «примерно», «около», «не менее» не превращаются в точное число без оговорки в `notes`.
+Десятичная запятая → точка; пробелы-разделители удаляются. Если единица не распознана — факт не создаётся и в отчёт не попадает. Допускается только конвертация из единиц, явно описанных в `units`; «примерно», «около», «не менее» не превращаются в точное число без оговорки в `notes`.
 
 ## 5. Семантика четырёх статусов строки матрицы
 
@@ -138,7 +138,7 @@ formula     := { "expr": expr, "expected_unit": unit, "compare": compare }
       "title": "Не менее 3 подтверждений поставки",
       "unit": "count",
       "evidence": [
-        {"role": "confirmation", "document_types": ["invoice", "act", "waybill"], "required": true, "min_count": 3}
+        {"role": "confirmation", "document_types": ["invoice", "waybill"], "required": true, "min_count": 3}
       ],
       "rule": {"op": ">=", "threshold": 3, "expected_unit": "count", "bind": "confirmation"}
     },

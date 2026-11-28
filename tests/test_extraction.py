@@ -40,3 +40,10 @@ def test_number_normalization():
     assert normalize_number("1 480 000,00") == 1480000.0
     assert normalize_number("0,95") == 0.95
     assert normalize_number("n/a") is None
+
+
+def test_empty_pages_keep_numbering():
+    from app.documents import split_pages
+
+    pages = split_pages("--- page 1 ---\nA\n--- page 2 ---\n\n--- page 3 ---\nC")
+    assert pages == ["A", "", "C"]

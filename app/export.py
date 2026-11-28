@@ -11,10 +11,16 @@ def to_json(report: Report) -> str:
     return json.dumps(report.to_dict(), ensure_ascii=False, indent=2)
 
 
+def _fmt_number(value: float) -> str:
+    if abs(value) >= 1000 and float(value).is_integer():
+        return str(int(value))
+    return f"{value:g}"
+
+
 def _fact_line(fact: Fact) -> str:
     source = fact.source
     return (
-        f"- {fact.value:g} {fact.unit} — `{source.label()}`, "
+        f"- {_fmt_number(fact.value)} {fact.unit} — `{source.label()}`, "
         f"fragment: \"{source.fragment[:160]}\""
     )
 
@@ -30,12 +36,29 @@ def to_markdown(report: Report) -> str:
         "",
         "## Confirmation matrix",
         "",
-        "| Criterion | Requirement | Status | Rule result |",
-        "|---|---|---|---|",
+        "Each row answers three questions: what the criterion requires, "
+        "what was found, and where it was found.",
+        "",
+        "| Criterion | Requirement | Found | Where | Status | Rule result |",
+        "|---|---|---|---|---|---|",
     ]
     for row in report.rows:
         requirement = row.title.replace("|", "\\|")
-        lines.append(f"| {row.criterion_id} | {requirement} | {row.status} | {row.rule_result} |")
+        found_parts: list[str] = []
+        where_parts: list[str] = []
+        for role, facts in row.findings.items():
+            values = ", ".join(f"{_fmt_number(fact.value)} {fact.unit}" for fact in facts)
+            found_parts.append(f"{role}: {values}")
+            for fact in facts:
+                label = fact.source.label()
+                if label not in where_parts:
+                    where_parts.append(label)
+        found = "; ".join(found_parts).replace("|", "\\|") or "—"
+        where = "; ".join(where_parts).replace("|", "\\|") or "—"
+        lines.append(
+            f"| {row.criterion_id} | {requirement} | {found} | {where} | "
+            f"{row.status} | {row.rule_result} |"
+        )
 
     lines.extend(["", "## Findings with sources", ""])
     for row in report.rows:
@@ -45,7 +68,7 @@ def to_markdown(report: Report) -> str:
             lines.append("|---|---|---|")
             for role, facts in row.findings.items():
                 for fact in facts:
-                    value = f"{fact.value:g} {fact.unit}"
+                    value = f"{_fmt_number(fact.value)} {fact.unit}"
                     source = f"`{fact.source.label()}` — {fact.source.fragment[:100]}"
                     lines.append(f"| {role} | {value} | {source.replace('|', chr(92) + '|')} |")
         else:
@@ -80,13 +103,15 @@ def to_markdown(report: Report) -> str:
 
     lines.extend(["## Calculations", ""])
     if report.calculations:
-        lines.append("| Criterion | Expression | Inputs | Value | Compare |")
-        lines.append("|---|---|---|---|---|")
+        lines.append("| Criterion | Expression | Inputs | Sources | Value | Compare |")
+        lines.append("|---|---|---|---|---|---|")
         for calc in report.calculations:
             inputs = ", ".join(f"{k}={v:g}" for k, v in calc.inputs.items())
-            value = "unknown" if calc.value is None else f"{calc.value:g} {calc.unit}"
+            sources = ", ".join(f"{k}: {v}" for k, v in calc.sources.items()) or "—"
+            value = "unknown" if calc.value is None else f"{_fmt_number(calc.value)} {calc.unit}"
             lines.append(
-                f"| {calc.criterion_id} | `{calc.expression}` | {inputs} | {value} | {calc.compare_result} |"
+                f"| {calc.criterion_id} | `{calc.expression}` | {inputs} | {sources} | "
+                f"{value} | {calc.compare_result} |"
             )
     else:
         lines.append("No formulas in this criteria set.")

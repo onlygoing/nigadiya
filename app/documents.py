@@ -37,8 +37,8 @@ def _read_text(path: Path) -> str:
 
         wb = load_workbook(str(path), read_only=True, data_only=True)
         parts: list[str] = []
-        for sheet in wb.worksheets:
-            parts.append(f"--- page 1 ---")
+        for sheet_index, sheet in enumerate(wb.worksheets, start=1):
+            parts.append(f"--- page {sheet_index} ---")
             for row in sheet.iter_rows(values_only=True):
                 parts.append(" | ".join("" if cell is None else str(cell) for cell in row))
         wb.close()
@@ -53,7 +53,10 @@ def _read_text(path: Path) -> str:
 
 def split_pages(text: str) -> list[str]:
     if "\f" in text:
-        return [page.strip() for page in text.split("\f") if page.strip()]
+        pages = [page.strip() for page in text.split("\f")]
+        while pages and not pages[-1]:
+            pages.pop()
+        return pages
     matches = list(PAGE_MARKER.finditer(text))
     if not matches:
         return [text.strip()] if text.strip() else []
@@ -63,9 +66,8 @@ def split_pages(text: str) -> list[str]:
         pages.append(preamble)
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        body = text[match.end():end].strip()
-        if body:
-            pages.append(body)
+        # Keep empty pages so that page numbers stay aligned with the source.
+        pages.append(text[match.end():end].strip())
     return pages
 
 
