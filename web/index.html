@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Предварительная проверка документов — демо</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --ink: #1c2430;
+    --muted: #5b6675;
+    --line: #dfe3e9;
+    --accent: #1f5fbf;
+    --ok: #1a7f4b;
+    --warn: #a15c00;
+    --bad: #a32626;
+    --soft: #eef2f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 18px 56px; }
+  header h1 { margin: 0 0 6px; font-size: 25px; letter-spacing: -.01em; }
+  header p { margin: 0 0 20px; color: var(--muted); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .note {
+    background: #fff9e9;
+    border: 1px solid #ebd9a6;
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: #6b5210;
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  .hint { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  input[type="url"], textarea {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 9px 11px;
+    font: inherit;
+    background: #fff;
+    color: var(--ink);
+  }
+  textarea { min-height: 110px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  input[type="file"] { display: block; max-width: 100%; margin-top: 4px; font-size: 13px; }
+  button {
+    margin-top: 18px;
+    background: var(--accent);
+    color: #fff;
+    border: 0;
+    border-radius: 7px;
+    padding: 10px 20px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: progress; }
+  .busy { color: var(--muted); font-size: 13px; margin-left: 10px; }
+  .error {
+    background: #fff0f0;
+    border: 1px solid #e9bcbc;
+    color: var(--bad);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+  }
+  .error ul { margin: 6px 0 0; padding-left: 20px; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 16px; margin: 0; }
+  .meta div { min-width: 0; }
+  .meta dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .meta dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+  .badge {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 1px 9px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--soft);
+    color: var(--muted);
+  }
+  .badge.ok { background: #e4f4ea; color: var(--ok); }
+  .badge.warn { background: #fff0d6; color: var(--warn); }
+  .badge.bad { background: #fde6e6; color: var(--bad); }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  h3 { font-size: 15px; margin: 0 0 6px; }
+  .empty { color: var(--muted); font-style: italic; }
+  ul.plain { margin: 8px 0 0; padding-left: 20px; }
+  .finding { border: 1px solid var(--line); border-radius: 9px; padding: 14px 16px; margin: 12px 0; }
+  .finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .finding-head .id { color: var(--muted); font-size: 12px; }
+  .field { margin: 8px 0; }
+  .field b { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  code, .frag {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 13px;
+    background: var(--soft);
+    border-radius: 5px;
+    padding: 1px 5px;
+    overflow-wrap: anywhere;
+  }
+  .source { border-left: 3px solid var(--line); padding: 8px 12px; margin: 10px 0; background: #fafbfd; }
+  .source-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+  .source-head .loc { color: var(--muted); }
+  blockquote { margin: 8px 0 0; padding: 0 10px; border-left: 2px solid var(--accent); color: #2d3947; }
+  details { color: var(--muted); }
+  summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+  .legend td, .legend th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  .legend th { color: var(--muted); font-size: 12px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Предварительная проверка документов</h1>
+    <p>Демо-страница для локального API. Загрузите документы, получите замечания и проверенные цитаты.</p>
+  </header>
+
+  <div class="note">
+    Примеры синтетические: реальных закупок, реквизитов и ссылок ЕИС здесь нет.
+    Сервис не выносит вердикт — решение принимает уполномоченный специалист.
+    <br>Чтобы увидеть замечание с цитатами, загрузите
+    <code>data/examples/TERM-DEMO-01/contract.txt</code> и
+    <code>data/examples/TERM-DEMO-01/spec.txt</code>.
+  </div>
+
+  <form id="check-form" class="card">
+    <label for="base-url">Base URL API</label>
+    <input id="base-url" type="url" value="http://127.0.0.1:8000" spellcheck="false">
+
+    <label for="files">Документы проверки
+      <span class="hint">Можно выбрать несколько файлов: .txt, .md, .docx, .xlsx, .pdf</span>
+    </label>
+    <input id="files" type="file" multiple accept=".txt,.md,.docx,.xlsx,.pdf">
+
+    <label for="criteria">Criteria JSON (необязательно)
+      <span class="hint">Вставьте JSON набора критериев или загрузите файл ниже</span>
+    </label>
+    <textarea id="criteria" placeholder='{"criteria_set_id":"...", "criteria":[]}' spellcheck="false"></textarea>
+    <input id="criteria-file" type="file" accept=".json,application/json" aria-label="Загрузить Criteria JSON из файла">
+
+    <button id="submit" type="submit">Проверить</button>
+    <span id="busy" class="busy" role="status" aria-live="polite"></span>
+  </form>
+
+  <div id="error" class="error" hidden role="alert" aria-live="assertive"></div>
+
+  <section id="output" class="card" hidden>
+    <h2>Результат проверки</h2>
+    <dl id="meta" class="meta"></dl>
+    <div id="warnings-block" hidden>
+      <h3>Предупреждения</h3>
+      <ul id="warnings" class="plain"></ul>
+    </div>
+    <div id="documents-block" hidden>
+      <h3>Документы</h3>
+      <ul id="documents" class="plain"></ul>
+    </div>
+    <h3 style="margin-top:18px">Замечания</h3>
+    <div id="findings"></div>
+  </section>
+
+  <details class="card">
+    <summary>Как читать статусы и поля</summary>
+    <table class="legend">
+      <thead><tr><th>Значение</th><th>Где</th><th>Что означает</th></tr></thead>
+      <tbody>
+        <tr><td><code>completed</code></td><td>status</td><td>Проверка завершена, результат доступен.</td></tr>
+        <tr><td><code>failed</code></td><td>status</td><td>Проверка не выполнена; причина в <code>error</code>.</td></tr>
+        <tr><td><code>demo</code> / <code>model</code></td><td>mode</td><td>Без ключа модели / с вызванной моделью.</td></tr>
+        <tr><td><code>true</code> / <code>false</code></td><td>model_called</td><td>Был ли вызов модели.</td></tr>
+        <tr><td><code>verified: true</code></td><td>sources[]</td><td>Цитата найдена в загруженном документе. Непроверенные цитаты скрыты.</td></tr>
+        <tr><td><code>404</code></td><td>GET</td><td>Неизвестный <code>check_id</code>.</td></tr>
+      </tbody>
+    </table>
+    <p>Статусы строк матрицы (<code>confirmed</code>, <code>partial</code>, <code>missing</code>,
+    <code>conflict</code>) описывают состояние доказательств, а не решение по заявке.</p>
+  </details>
+
+  <footer>
+    Статическая страница без внешних CDN и секретов. Полный контракт — в
+    <code>docs/api.md</code>, передача владельцу — в <code>docs/handoff.md</code>.
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var form = document.getElementById("check-form");
+  var baseInput = document.getElementById("base-url");
+  var filesInput = document.getElementById("files");
+  var criteriaInput = document.getElementById("criteria");
+  var criteriaFile = document.getElementById("criteria-file");
+  var submitBtn = document.getElementById("submit");
+  var busy = document.getElementById("busy");
+  var errorBox = document.getElementById("error");
+  var output = document.getElementById("output");
+  var meta = document.getElementById("meta");
+  var warningsBlock = document.getElementById("warnings-block");
+  var warnings = document.getElementById("warnings");
+  var documentsBlock = document.getElementById("documents-block");
+  var documents = document.getElementById("documents");
+  var findings = document.getElementById("findings");
+
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function showError(message, hints) {
+    errorBox.textContent = "";
+    errorBox.appendChild(node("div", "", message));
+    if (hints && hints.length) {
+      var ul = node("ul");
+      hints.forEach(function (h) { ul.appendChild(node("li", "", h)); });
+      errorBox.appendChild(ul);
+    }
+    errorBox.hidden = false;
+  }
+
+  function clearError() { errorBox.hidden = true; errorBox.textContent = ""; }
+
+  function setBusy(on, text) {
+    submitBtn.disabled = on;
+    busy.textContent = on ? (text || "Работаем...") : "";
+  }
+
+  function asText(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "object") {
+      try { return JSON.stringify(value); } catch (e) { return String(value); }
+    }
+    return String(value);
+  }
+
+  async function readResponse(response) {
+    var text = await response.text();
+    try { return text ? JSON.parse(text) : {}; } catch (e) { return { raw: text }; }
+  }
+
+  function metaItem(label, value, badgeClass) {
+    var box = node("div");
+    box.appendChild(node("dt", "", label));
+    var dd = node("dd");
+    if (badgeClass) dd.appendChild(node("span", "badge " + badgeClass, asText(value)));
+    else dd.appendChild(node("span", "", asText(value)));
+    box.appendChild(dd);
+    return box;
+  }
+
+  function statusClass(value) {
+    if (value === "completed" || value === "true" || value === true) return "ok";
+    if (value === "failed" || value === "false" || value === false) return "bad";
+    if (value === "demo") return "warn";
+    return "";
+  }
+
+  function renderMeta(result) {
+    meta.textContent = "";
+    meta.appendChild(metaItem("check_id", result.check_id));
+    meta.appendChild(metaItem("status", result.status, statusClass(result.status)));
+    meta.appendChild(metaItem("mode", result.mode, statusClass(result.mode)));
+    meta.appendChild(metaItem("model_called", result.model_called, statusClass(result.model_called)));
+    meta.appendChild(metaItem("criteria_set_id", result.criteria_set_id));
+    if (result.error) meta.appendChild(metaItem("error", result.error, "bad"));
+  }
+
+  function renderList(target, items, render) {
+    target.textContent = "";
+    if (!Array.isArray(items) || items.length === 0) {
+      target.appendChild(node("li", "empty", "Нет записей."));
+      return;
+    }
+    items.forEach(function (item) { target.appendChild(render(item)); });
+  }
+
+  function renderDocuments(result) {
+    var has = Array.isArray(result.documents) && result.documents.length > 0;
+    documentsBlock.hidden = !has;
+    if (!has) return;
+    renderList(documents, result.documents, function (doc) {
+      if (doc && typeof doc === "object") {
+        var name = doc.file_name || doc.document_id || doc.name || "документ";
+        var type = doc.document_type || doc.type || "";
+        var pages = Array.isArray(doc.pages) ? doc.pages.length : doc.page_count;
+        var bits = [name];
+        if (type) bits.push("тип: " + type);
+        if (pages !== undefined && pages !== null) bits.push("страниц: " + pages);
+        return node("li", "", bits.join(" · "));
+      }
+      return node("li", "", asText(doc));
+    });
+  }
+
+  function renderWarnings(result) {
+    var has = Array.isArray(result.warnings) && result.warnings.length > 0;
+    warningsBlock.hidden = !has;
+    if (!has) return;
+    renderList(warnings, result.warnings, function (w) { return node("li", "", asText(w)); });
+  }
+
+  function renderSource(source) {
+    var box = node("div", "source");
+    var head = node("div", "source-head");
+    head.appendChild(node("strong", "", asText(source.file_name || source.document_id || "источник")));
+    var loc = [];
+    if (source.document_type) loc.push(source.document_type);
+    if (source.page !== undefined && source.page !== null) loc.push("стр. " + source.page);
+    if (source.anchor) loc.push(source.anchor);
+    if (loc.length) head.appendChild(node("span", "loc", loc.join(" · ")));
+    head.appendChild(node("span", "badge ok", "цитата проверена"));
+    box.appendChild(head);
+    box.appendChild(node("blockquote", "", asText(source.quote)));
+    return box;
+  }
+
+  function renderFinding(finding) {
+    var card = node("article", "finding");
+    var head = node("div", "finding-head");
+    head.appendChild(node("span", "badge", asText(finding.kind || "замечание")));
+    if (finding.id) head.appendChild(node("span", "id", "ID: " + finding.id));
+    card.appendChild(head);
+
+    if (finding.fragment) {
+      var fragWrap = node("div", "field");
+      fragWrap.appendChild(node("b", "", "Фрагмент"));
+      fragWrap.appendChild(node("div", "frag", asText(finding.fragment)));
+      card.appendChild(fragWrap);
+    }
+
+    [["what_is_wrong", "Что не сходится"],
+     ["why_it_matters", "Почему важно"],
+     ["suggested_fix", "Предлагаемое исправление"],
+     ["related_criterion", "Связанный критерий"],
+     ["analog", "Аналог"]].forEach(function (pair) {
+      var value = finding[pair[0]];
+      if (value === undefined || value === null || value === "") return;
+      var field = node("div", "field");
+      field.appendChild(node("b", "", pair[1]));
+      field.appendChild(node("span", "", asText(value)));
+      card.appendChild(field);
+    });
+
+    var sources = Array.isArray(finding.sources) ? finding.sources : [];
+    var verified = sources.filter(function (s) { return s && s.verified === true; });
+    var hiddenCount = sources.length - verified.length;
+
+    var srcTitleWrap = node("div", "field");
+    srcTitleWrap.appendChild(node("b", "", "Подтверждающие цитаты"));
+    card.appendChild(srcTitleWrap);
+    if (verified.length === 0) {
+      card.appendChild(node("p", "empty", "Проверенных цитат нет — замечание не считается подтверждённым."));
+    } else {
+      verified.forEach(function (s) { card.appendChild(renderSource(s)); });
+    }
+    if (hiddenCount > 0) {
+      card.appendChild(node("p", "empty",
+        "Скрыто цитат без подтверждения: " + hiddenCount + " (verified != true)."));
+    }
+    return card;
+  }
+
+  function renderFindings(result) {
+    findings.textContent = "";
+    var items = Array.isArray(result.findings) ? result.findings : [];
+    if (items.length === 0) {
+      findings.appendChild(node("p", "empty",
+        "Замечаний не найдено. Это не означает, что закупка корректна."));
+      return;
+    }
+    items.forEach(function (f) { findings.appendChild(renderFinding(f || {})); });
+  }
+
+  function renderResult(result) {
+    output.hidden = false;
+    renderMeta(result);
+    renderWarnings(result);
+    renderDocuments(result);
+    renderFindings(result);
+  }
+
+  criteriaFile.addEventListener("change", function () {
+    var file = criteriaFile.files && criteriaFile.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () { criteriaInput.value = String(reader.result || ""); };
+    reader.onerror = function () { showError("Не удалось прочитать Criteria JSON."); };
+    reader.readAsText(file);
+  });
+
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    clearError();
+    output.hidden = true;
+
+    var base = baseInput.value.trim().replace(/\/+$/, "");
+    if (!base) { showError("Укажите Base URL API."); return; }
+
+    var files = Array.prototype.slice.call(filesInput.files || []);
+    if (files.length === 0) { showError("Выберите хотя бы один документ."); return; }
+
+    var criteriaText = criteriaInput.value.trim();
+    if (criteriaText) {
+      try { JSON.parse(criteriaText); }
+      catch (err) { showError("Criteria JSON некорректен: " + err.message); return; }
+    }
+
+    var body = new FormData();
+    files.forEach(function (file) { body.append("files", file, file.name); });
+    if (criteriaText) {
+      body.append("criteria", new Blob([criteriaText], { type: "application/json" }), "criteria.json");
+    }
+
+    setBusy(true, "Отправка запроса...");
+    var created;
+    try {
+      var postResponse = await fetch(base + "/api/checks", { method: "POST", body: body });
+      var postData = await readResponse(postResponse);
+      if (!postResponse.ok) {
+        throw new Error((postData && postData.error) || ("HTTP " + postResponse.status));
+      }
+      created = postData;
+    } catch (err) {
+      setBusy(false);
+      showError("Не удалось создать проверку: " + err.message, [
+        "Убедитесь, что сервер запущен: uvicorn app.main:app --reload",
+        "Если страница открыта из файла, браузер может блокировать запрос из-за CORS — включите CORS на API или откройте страницу с того же origin."
+      ]);
+      return;
+    }
+
+    renderMeta(created);
+    output.hidden = false;
+
+    if (created.status === "failed") {
+      setBusy(false);
+      renderResult(created);
+      showError("Проверка не выполнена: " + (created.error || "причина не указана"));
+      return;
+    }
+    if (!created.check_id) {
+      setBusy(false);
+      showError("API не вернул check_id.");
+      return;
+    }
+
+    setBusy(true, "Опрос результата...");
+    try {
+      var getResponse = await fetch(base + "/api/checks/" + encodeURIComponent(created.check_id));
+      var result = await readResponse(getResponse);
+      if (!getResponse.ok) {
+        throw new Error((result && result.error) || ("HTTP " + getResponse.status));
+      }
+      renderResult(result);
+      clearError();
+    } catch (err) {
+      showError("Не удалось получить результат: " + err.message);
+    } finally {
+      setBusy(false);
+    }
+  });
+})();
+</script>
+</body>
+</html>

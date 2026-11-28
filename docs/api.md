@@ -1,0 +1,235 @@
+# Контракт HTTP API
+
+Документ описывает контракт, которому соответствует бэкенд ветки
+`feat/procurement-backend`. Все примеры используют **синтетические** документы;
+реальных закупок, реквизитов и ссылок ЕИС в репозитории нет.
+
+## 1. Запуск и соглашения
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Базовый URL по умолчанию: `http://127.0.0.1:8000`.
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `GET` | `/health` | Проверка живости: `{"status": "ok"}`. |
+| `POST` | `/api/checks` | Создать проверку по загруженным документам. |
+| `GET` | `/api/checks/{check_id}` | Получить результат проверки по идентификатору. |
+
+Ответы — JSON. Кодировка UTF-8. Идентификатор `check_id` — строка, её возвращает
+`POST`; она нужна для всех последующих `GET`.
+
+## 2. `POST /api/checks`
+
+Запрос — `multipart/form-data`.
+
+| Поле | Обязательно | Тип | Смысл |
+|---|---|---|---|
+| `files` | да | файл, повторяется | Документы проверки. Каждый файл добавляется отдельным полем с тем же именем. |
+| `criteria` | нет | файл (UploadFile) | JSON набора критериев, отправленный multipart-частью, например `criteria.json`. Если поле отсутствует, `criteria_set_id` в результате будет `null`. |
+
+Ответ `200` (гарантированный минимум):
+
+```json
+{"check_id": "c_01J8...", "status": "completed"}
+```
+
+| Поле | Тип | Смысл |
+|---|---|---|
+| `check_id` | string | Идентификатор созданной проверки. |
+| `status` | string | `completed` — проверка завершена, результат доступен через `GET`; `failed` — проверка не выполнена. |
+| `error` | string, только при `failed` | Человекочитаемая причина. Например, имя неподдерживаемого файла. |
+
+Текущая реализация возвращает в `POST` весь результат сразу (те же поля, что и
+`GET`). Стабильным контрактом считайте `check_id` и `status`, а полный результат
+читайте через `GET /api/checks/{check_id}`.
+
+`status` и `error` — не вердикт по закупке, а состояние технического запроса.
+
+Пример ошибки: загрузка `malware.exe` даёт `status: "failed"` и `error`, в котором
+названо имя файла. Файлы с расширениями вне списка из раздела 6 не принимаются.
+
+## 3. `GET /api/checks/{check_id}`
+
+Ответ `200`:
+
+```json
+{
+  "check_id": "c_01J8...",
+  "status": "completed",
+  "mode": "demo",
+  "model_called": false,
+  "findings": [],
+  "documents": [],
+  "warnings": [],
+  "notes": [],
+  "gaps": [],
+  "criteria_set_id": "criteria-demo-01",
+  "error": null
+}
+```
+
+| Поле | Тип | Смысл |
+|---|---|---|
+| `check_id` | string | Идентификатор проверки, совпадает с запрошенным. |
+| `status` | string | `completed` или `failed`. При `failed` смотрите `error`. |
+| `mode` | string | `demo` — модель не вызывалась; `model` — замечания получены от настроенной модели. |
+| `model_called` | boolean | `true`, если был выполнен вызов модели. В демо-режиме `false`. |
+| `findings` | array | Замечания. Пустой массив означает «замечаний не найдено», а не «закупка корректна». Формат — раздел 4. |
+| `documents` | array | Документы проверки: `file_name`, `document_id`, `document_type`, `pages` (число страниц), `status` (`read`). |
+| `warnings` | array<string> | Предупреждения чтения, которые не являются замечаниями (например, файл прочитан, но текста нет). |
+| `notes` | array | Дополнительные заметки от модели; в демо-режиме пусто. |
+| `gaps` | array | Пробелы, отмеченные моделью; в демо-режиме пусто. |
+| `error` | string или `null` | Причина неудачи; заполнен при `failed`. |
+| `criteria_set_id` | string или `null` | `criteria_set_id` из переданного JSON; `null`, если критерии не загружались. |
+
+Неизвестный `check_id` даёт `404`:
+
+```json
+{"error": "Check c_unknown not found"}
+```
+
+Практика опроса: после `POST` возьмите `check_id`, запросите `GET` и читайте
+результат. `completed` и `failed` — конечные состояния; если реализация вернёт
+промежуточный статус, повторяйте `GET` с паузой, пока статус не станет конечным.
+
+## 4. Структура замечания (`findings[]`)
+
+| Поле | Тип | Смысл |
+|---|---|---|
+| `id` | string | Стабильный идентификатор замечания, например `F-001`. |
+| `kind` | string | Категория. В демо-режиме — `contradiction`; модель в промпте ограничена `contradiction`, `ambiguity`, `gap`, `normative`. |
+| `fragment` | string | Фрагмент/предмет замечания, коротко. |
+| `what_is_wrong` | string | Что именно не сходится. |
+| `why_it_matters` | string | Почему это важно для проверки. |
+| `suggested_fix` | string | Предлагаемое исправление. |
+| `sources` | array | Подтверждающие цитаты. Формат ниже. |
+| `related_criterion` | string или `null` | Связанный критерий, если модель его указала. |
+| `analog` | object или `null` | Пример практики по другой закупке с полем `note`; контекст, не решение по текущей заявке. Список аналогов в репозитории пуст, пока нет проверенных примеров. |
+
+`what_is_wrong`, `why_it_matters` и `suggested_fix` обязательны для каждого
+замечания. Замечание без подтверждённой цитаты не должно показываться как
+доказательство.
+
+### Источник (`sources[]`)
+
+| Поле | Тип | Смысл |
+|---|---|---|
+| `file_name` | string | Имя загруженного файла. |
+| `document_id` | string | Идентификатор документа внутри проверки. |
+| `document_type` | string | Тип: `contract`, `act`, `protocol`, `invoice`, `waybill`, `other`. |
+| `page` | integer | Номер страницы (или листа). |
+| `quote` | string | Точная цитата из документа. |
+| `anchor` | string | Привязка внутри страницы, например `п. 3.1`. |
+| `verified` | boolean | `true` — цитата найдена в загруженном тексте; `false` — не найдена. |
+
+Правило верификации: перед выдачей каждая цитата сверяется с текстом документа.
+Если цитата выдумана моделью, она отбрасывается. В интерфейсе показывайте только
+`verified: true`; записи с `verified: false` не являются подтверждением.
+
+## 5. Статусы и режимы — коротко
+
+| Значение | Где | Что означает | Что делать |
+|---|---|---|---|
+| `completed` | `status` | Проверка завершена | Прочитать `findings`, `documents`, `warnings`. |
+| `failed` | `status` | Проверка не выполнена | Прочитать `error`, исправить входные данные. |
+| `demo` | `mode` | Ключ модели не задан | Показывать как демонстрационный прогон. |
+| `model` | `mode` | Модель настроена и вызвана | Цитаты всё равно проходят верификацию. |
+| `true` / `false` | `model_called` | Был ли вызов модели | Использовать вместе с `mode`. |
+| `404` | HTTP-код `GET` | Неизвестный `check_id` | Проверить идентификатор из ответа `POST`. |
+
+Статусы строк матрицы (`confirmed`, `partial`, `missing`, `conflict`) и
+`rule_result` (`pass`, `fail`, `unknown`, `not_evaluated`) описывают состояние
+доказательной базы, а не решение по заявке. Решение принимает специалист.
+
+## 6. Переменные окружения модели
+
+| Переменная | Назначение |
+|---|---|
+| `PRECHECK_MODEL_API_KEY` | Ключ API модели. Без него ответ помечен `mode: "demo"`, `model_called: false`. |
+| `PRECHECK_MODEL_BASE_URL` | Базовый URL API модели. |
+| `PRECHECK_MODEL_NAME` | Имя модели. |
+
+Если ключ задан, но вызов модели завершился ошибкой, проверка получает
+`status="failed"` и `error`; `mode` может остаться `demo`, а `model_called` —
+`false`. Это техническая ошибка, а не вердикт по документам.
+
+Пример для PowerShell (подставьте своё значение, не сохраняйте его в файлах):
+
+```powershell
+$env:PRECHECK_MODEL_API_KEY = "<ваш ключ>"
+$env:PRECHECK_MODEL_BASE_URL = "https://example.invalid/v1"
+$env:PRECHECK_MODEL_NAME = "<имя модели>"
+```
+
+`https://example.invalid/v1` — заведомо фиктивный адрес-заглушка, не реальный
+сервис. Никакие ключи в репозиторий не добавляются.
+
+## 7. Поддерживаемые форматы
+
+`.txt`, `.md`, `.docx`, `.xlsx`, `.pdf`. Разрывы страниц: `\f` в тексте/PDF,
+маркеры `--- page N ---`, листы электронной таблицы. Дополнительно пакет может
+содержать `manifest.json` с записями `{"file", "id", "type"}`.
+
+## 8. Примеры запросов
+
+Синтетический пакет из репозитория:
+
+```bash
+curl -s -X POST "http://127.0.0.1:8000/api/checks" \
+  -F "files=@data/examples/TERM-DEMO-01/contract.txt" \
+  -F "files=@data/examples/TERM-DEMO-01/spec.txt"
+# {"check_id":"...","status":"completed",...}
+
+curl -s "http://127.0.0.1:8000/api/checks/<check_id>"
+# В демо-режиме: F-DEMO-01, kind=contradiction, два sources с verified=true.
+```
+
+С Criteria JSON:
+
+```bash
+curl -s -X POST "http://127.0.0.1:8000/api/checks" \
+  -F "files=@data/examples/DEMO-SET-01/contract.txt" \
+  -F "criteria=@data/examples/criteria-demo-01.json;type=application/json"
+```
+
+Python:
+
+```python
+import requests
+
+base = "http://127.0.0.1:8000"
+with open("data/examples/TERM-DEMO-01/contract.txt", "rb") as contract, \
+     open("data/examples/TERM-DEMO-01/spec.txt", "rb") as spec:
+    created = requests.post(
+        f"{base}/api/checks",
+        files=[
+            ("files", ("contract.txt", contract, "text/plain")),
+            ("files", ("spec.txt", spec, "text/plain")),
+        ],
+    ).json()
+result = requests.get(f"{base}/api/checks/{created['check_id']}").json()
+print(result["status"], result["mode"], result["findings"])
+```
+
+## 9. Демо-страница
+
+[web/index.html](../web/index.html) — статическая страница без внешних CDN и секретов.
+Откройте её локально, укажите базовый URL, загрузите файлы, при необходимости
+вставьте Criteria JSON. Страница делает `POST`, затем `GET` и показывает
+замечания вместе с цитатами и пометкой `verified`.
+
+Если страница открыта как файл (`file://`), браузер считает запрос
+межсайтовым: для работы нужны заголовки CORS на API или размещение страницы на
+том же origin. Это вопрос интеграции, не контракта API; см. [handoff](handoff.md).
+
+## 10. Ограничения
+
+- сервис не выдает вердикт и не заменяет уполномоченного специалиста;
+- примеры синтетические, без персональных данных и реальных ссылок;
+- ключи и токены не хранятся в репозитории и не выводятся в ответы.
