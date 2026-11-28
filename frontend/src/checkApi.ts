@@ -51,7 +51,7 @@ function apiRoot(base: string): string {
 
 export async function getModelsStatus(base: string): Promise<ModelsStatus> {
   const response = await fetch(`${apiRoot(base)}/models/status`);
-  if (!response.ok) throw new Error(`models/status вернул ${response.status}`);
+  if (!response.ok) throw new Error(`Сервис статуса моделей вернул ошибку ${response.status}`);
   return response.json();
 }
 
@@ -64,7 +64,7 @@ export async function checkSpelling(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
   });
-  if (!response.ok) throw new Error(`spellcheck вернул ${response.status}`);
+  if (!response.ok) throw new Error(`Сервис правописания вернул ошибку ${response.status}`);
   return response.json();
 }
 
@@ -72,7 +72,7 @@ export async function getSpellingMetrics(
   base: string,
 ): Promise<SpellingMetrics> {
   const response = await fetch(`${apiRoot(base)}/spellcheck/evaluation`);
-  if (!response.ok) throw new Error(`evaluation вернул ${response.status}`);
+  if (!response.ok) throw new Error(`Сервис метрик вернул ошибку ${response.status}`);
   return response.json();
 }
 
@@ -108,7 +108,7 @@ export type DemoScenario = "gis" | "clean" | "error";
 
 export const DEMO_SCENARIOS: { id: DemoScenario; label: string; hint: string }[] = [
   { id: "gis", label: "ГИС: разные сроки", hint: "учебное расхождение из ТЗ и контракта" },
-  { id: "clean", label: "Без замечаний", hint: "пустой массив findings" },
+  { id: "clean", label: "Без замечаний", hint: "список замечаний пуст" },
   { id: "error", label: "Ошибка чтения", hint: "нечитаемый файл ТЗ.pdf" },
 ];
 
@@ -258,7 +258,7 @@ export async function submitCheck(
   });
   // The fixed backend answers 200 with check_id; older drafts used 202/id.
   if (response.status !== 200 && response.status !== 202) {
-    throw new Error(`POST /api/checks вернул ${response.status}`);
+    throw new Error(`Сервис проверки вернул ошибку ${response.status}`);
   }
   const created = (await response.json()) as Record<string, unknown>;
   const id = String(created.check_id ?? created.id ?? "");
@@ -276,7 +276,7 @@ export async function getCheck(base: string, id: string): Promise<CheckResponse>
   );
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error ?? `GET /api/checks/${id} вернул ${response.status}`);
+    throw new Error(body?.error ?? `Сервис проверки вернул ошибку ${response.status}`);
   }
   return fromBackend(await response.json());
 }

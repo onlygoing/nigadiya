@@ -138,7 +138,7 @@ class ModelRouter:
     async def _call(endpoint: EndpointConfig | None, system: str, user: str) -> dict:
         if endpoint is None:
             raise ValueError("Model endpoint is not configured")
-        async with httpx.AsyncClient(timeout=90.0) as client:
+        async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(
                 f"{endpoint.base_url}/chat/completions",
                 headers={
@@ -153,6 +153,7 @@ class ModelRouter:
                     ],
                     "response_format": {"type": "json_object"},
                     "temperature": 0,
+                    "max_tokens": 1200,
                 },
             )
             response.raise_for_status()

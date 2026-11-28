@@ -38,11 +38,18 @@ const SECTIONS: { id: Section; number: string; label: string; hint: string }[] =
   { id: "export", number: "05", label: "Экспорт", hint: "отчёт" },
 ];
 
+const SPELLING_KIND_LABEL: Record<string, string> = {
+  spelling: "Орфография",
+  toponym: "Географическое название",
+  organisation: "Название организации",
+  fio_position: "ФИО и должность",
+};
+
 function demoFiles(): File[] {
   return [
     new File(
       [
-        "ТЗ\n4.1 Система должна ensure совместимость.\n4.2 Этап 1 — 10 рабочих дней с даты подписания контракта.\n4.3 Приёмка по этапам.",
+        "ТЗ\n4.1 Система должна обеспечивать совместимость.\n4.2 Этап 1 — 10 рабочих дней с даты подписания контракта.\n4.3 Приёмка по этапам.",
       ],
       "ТЗ.docx",
       { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
@@ -101,6 +108,8 @@ export default function App() {
   const [apiBase, setApiBase] = useState("/api");
   const [mode, setMode] = useState<ModelMode>("hybrid");
   const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevel>("balanced");
+  const [localBaseUrl, setLocalBaseUrl] = useState("http://ollama:11434/v1");
+  const [localModel, setLocalModel] = useState("qwen2.5:3b");
   const [globalApiKey, setGlobalApiKey] = useState("");
   const [globalBaseUrl, setGlobalBaseUrl] = useState("");
   const [globalModel, setGlobalModel] = useState("");
@@ -238,6 +247,8 @@ export default function App() {
         const created = await submitCheck(apiBase, files, {
           mode,
           privacyLevel,
+          localBaseUrl,
+          localModel,
           globalApiKey,
           globalBaseUrl,
           globalModel,
@@ -431,14 +442,31 @@ export default function App() {
                   value={privacyLevel}
                   onChange={(event) => setPrivacyLevel(event.target.value as PrivacyLevel)}
                 >
-                  <option value="off">off</option>
-                  <option value="balanced">balanced</option>
-                  <option value="strict">strict</option>
+                  <option value="off">выключена</option>
+                  <option value="balanced">баланс</option>
+                  <option value="strict">строго</option>
                 </select>
               </label>
               <span className="model-status muted">
-                Локальная: {modelsStatus?.local ? "OK" : "нет"} · Глобальная: {modelsStatus?.global ? "OK" : "нет"}
+                Локальная модель: {modelsStatus?.local ? "доступна" : "недоступна"} ·
+                Глобальная модель: {modelsStatus?.global ? "доступна" : "недоступна"}
               </span>
+              <label className="input-line">
+                Базовый URL локальной модели
+                <input
+                  value={localBaseUrl}
+                  placeholder="http://ollama:11434/v1"
+                  onChange={(event) => setLocalBaseUrl(event.target.value)}
+                />
+              </label>
+              <label className="input-line">
+                Имя локальной модели
+                <input
+                  value={localModel}
+                  placeholder="qwen2.5:3b"
+                  onChange={(event) => setLocalModel(event.target.value)}
+                />
+              </label>
               <label className="input-line">
                 API-ключ (глобальная модель)
                 <span className="key-field">
@@ -561,7 +589,7 @@ export default function App() {
                   {status === "completed" && "Отчёт готов, откройте таблицу замечаний."}
                   {status === "failed" && "Проверка прервана, причина указана ниже."}
                 </p>
-                {checkId && <p className="mono">id: {checkId}</p>}
+                {checkId && <p className="mono">Номер проверки: {checkId}</p>}
               </div>
             </div>
             {error && (
@@ -583,7 +611,7 @@ export default function App() {
             {status === "completed" && findings.length === 0 ? (
               <div className="empty-box">
                 <b>Проверка завершилась без замечаний</b>
-                <p className="muted">Массив findings пуст — это корректный результат.</p>
+                <p className="muted">Замечаний нет — это корректный результат.</p>
               </div>
             ) : status === "completed" ? (
               <div className="table-wrap">
@@ -676,7 +704,7 @@ export default function App() {
                       <tr key={`${issue.start}-${index}`}>
                         <td><b>{issue.original}</b></td>
                         <td>{issue.suggestion}</td>
-                        <td>{issue.kind}</td>
+                        <td>{SPELLING_KIND_LABEL[issue.kind] ?? issue.kind}</td>
                         <td className="muted">{issue.source}</td>
                       </tr>
                     ))}
@@ -686,11 +714,11 @@ export default function App() {
             )}
             {spellingMetrics && (
               <div className="metrics-grid">
-                <div><span> Precision </span><b>{spellingMetrics.precision.toFixed(3)}</b></div>
-                <div><span> Recall </span><b>{spellingMetrics.recall.toFixed(3)}</b></div>
-                <div><span> F1 </span><b>{spellingMetrics.f1.toFixed(3)}</b></div>
+                <div><span> Точность </span><b>{spellingMetrics.precision.toFixed(3)}</b></div>
+                <div><span> Полнота </span><b>{spellingMetrics.recall.toFixed(3)}</b></div>
+                <div><span> F1-мера </span><b>{spellingMetrics.f1.toFixed(3)}</b></div>
                 <div>
-                  <span> Медиана, с/стр. </span>
+                  <span> Медиана, сек/стр. </span>
                   <b>{spellingMetrics.median_seconds_per_page.toFixed(6)}</b>
                 </div>
               </div>
@@ -700,7 +728,7 @@ export default function App() {
           <section id="export" className="block">
             <p className="eyebrow">Результат 05</p>
             <h2>Экспорт отчёта</h2>
-            <p className="lead">Отчёт сохраняет статус, замечания, цитаты и analog-связи в Word.</p>
+            <p className="lead">Отчёт сохраняет статус, замечания, цитаты и связи с аналогами в Word.</p>
             <div className="action-row">
               <button className="primary-button" onClick={exportDocx}>Скачать Word (.docx)</button>
               <button className="ghost-button" onClick={exportText}>Скачать текст</button>

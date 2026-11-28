@@ -43,8 +43,9 @@ Windows (PowerShell):
 Скрипты лежат в корне репозитория: [`start.sh`](start.sh) для Linux/macOS и
 [`start.ps1`](start.ps1) для Windows PowerShell. Если не можете их найти —
 это они; отдельной папки со скриптами нет. Они создадут `.env` из `.env.example`,
-если его нет, и поднимут Compose.
-Ключ можно оставить пустым — тогда сервис работает в демо-режиме.
+если его нет, и поднимут Compose вместе с локальной моделью Ollama.
+Ключ глобальной модели можно оставить пустым — локальная модель работает и без
+него.
 
 * Сайт: http://localhost:8080
 * Проверка живости API: http://localhost:8080/api/health
@@ -53,12 +54,19 @@ Windows (PowerShell):
 
 Интерфейс обращается к API по тому же origin: базовый адрес `/api`, nginx
 проксирует запросы в бэкенд. Поле **Адрес сервера** позволяет указать другой
-Origin, если бэкенд запущен отдельно.
+источник запросов, если бэкенд запущен отдельно.
 
-Для локальной модели Ollama должна быть запущена на хосте; контейнер видит её
-по `host.docker.internal:11434`. По умолчанию Ollama слушает только
-`127.0.0.1`, поэтому для доступа из контейнера запустите её с
-`OLLAMA_HOST=0.0.0.0`. Глобальная модель включается ключом в `.env`
+Локальная модель по умолчанию запускается в контейнере `ollama` внутри Compose
+и доступна как `http://ollama:11434/v1` с моделью `qwen2.5:3b`. При первом
+старте модель скачивается (~1.9 ГБ); это можно сделать заранее:
+
+```bash
+docker compose --profile ollama exec -T ollama ollama pull qwen2.5:3b
+```
+
+Если у вас уже стоит Ollama на хосте, укажите в `.env`
+`PRECHECK_LOCAL_BASE_URL=http://host.docker.internal:11434/v1` и запустите
+Ollama с `OLLAMA_HOST=0.0.0.0`. Глобальная модель включается ключом в `.env`
 или прямо в форме на странице. Ключ из формы хранится только в памяти вкладки
 и никуда не записывается.
 
@@ -215,7 +223,7 @@ python -m app.convert data/examples/DEMO-SET-01
 | --- | --- |
 | `PRECHECK_MODEL_MODE` | `local`, `global` или `hybrid` (по умолчанию `hybrid`) |
 | `PRECHECK_PRIVACY_LEVEL` | `off`, `balanced` или `strict` (по умолчанию `balanced`) |
-| `PRECHECK_LOCAL_BASE_URL` | OpenAI-совместимый URL локальной модели (Ollama) |
+| `PRECHECK_LOCAL_BASE_URL` | OpenAI-совместимый URL локальной модели (по умолчанию `http://ollama:11434/v1`) |
 | `PRECHECK_LOCAL_MODEL` | Имя локальной модели (по умолчанию `qwen2.5:3b`) |
 | `PRECHECK_MODEL_API_KEY` | Ключ глобальной модели; пусто = глобальная недоступна |
 | `PRECHECK_GLOBAL_API_KEY` | Альтернативное имя того же ключа; `PRECHECK_MODEL_API_KEY` имеет приоритет |
@@ -254,11 +262,15 @@ git; ключи в репозиторий не коммитятся. Если н
 * `python -m app.spellcheck evaluate` — precision/recall/F1 = 1.000 на
   синтетических 140 письмах, медиана времени измеряется за 3 прогона.
 * `docker compose config -q`, `bash -n start.sh` и сборка образов — успешно.
-* Свежий Compose: главная страница `200`, `/api/health` →
-  `{"status":"ok"}`, `/api/models/status` → JSON с булевыми полями.
-* `POST /api/checks` через прокси `/api` с `mode=global` и
-  `privacy_level=strict`: `status=completed`, `mode=demo`, `model_called=false`,
-  `models=[]`, предупреждение о недоступных моделях.
+* Свежий Compose с профилем `ollama`: главная страница `200`, `/api/health` →
+  `{"status":"ok"}`, `/api/models/status` →
+  `{"local":true,"global":false}`.
+* `POST /api/checks` через прокси `/api` с `mode=local`:
+  `status=completed`, `mode=local`, `model_called=true`, `models=["local"]`,
+  warnings пусто. Локальная модель вернула замечания с верифицированными
+  цитатами; дисклеймер и эталонная сверка присутствуют.
+* `POST /api/checks` с недоступными моделями честно переходит в демо-режим:
+  `mode="demo"`, `model_called=false`, `models=[]`.
 
 ## Ограничения
 
@@ -268,9 +280,10 @@ git; ключи в репозиторий не коммитятся. Если н
   можно заменить через `PRECHECK_CORS_ORIGINS`.
 * Авторизации в API нет по требованию заказчика. Сервис предназначен только
   для локального/внутреннего использования.
-* Локальная модель в отдельном контейнере: `docker compose --profile ollama up
-  --build` и `PRECHECK_LOCAL_BASE_URL=http://ollama:11434/v1` в `.env`; затем
-  `docker compose exec ollama ollama pull qwen2.5:3b`.
+* Локальная модель запускается скриптами автоматически. Если используете
+  Ollama на хосте, задайте `PRECHECK_LOCAL_BASE_URL=http://host.docker.internal:11434/v1`
+  и запустите Ollama с `OLLAMA_HOST=0.0.0.0`. Интерфейс показывает доступность
+  модели в разделе настроек.
 * Реестр нормативных ссылок (`backend/data/normative-registry.json`) содержит
   только синтетические записи `SYNTH-DEMO`; неподтверждённые ссылки по-прежнему
   удаляются с причиной в `warnings`.
