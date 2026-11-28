@@ -99,6 +99,11 @@ def build_report(criteria_set: CriteriaSet, documents: list[Document]) -> Report
             usable = {k: v for k, v in inputs.items() if v is not None}
             value = evaluate(node, usable)
             rule_result = apply_compare(value, formula.get("compare"))
+            sources = {
+                role: facts[role][0].source.label()
+                for role in usable
+                if facts.get(role)
+            }
             calculations.append(
                 Calculation(
                     criterion_id=criterion.id,
@@ -107,6 +112,7 @@ def build_report(criteria_set: CriteriaSet, documents: list[Document]) -> Report
                     unit=formula["expected_unit"],
                     compare_result=rule_result,
                     inputs={k: v for k, v in inputs.items() if v is not None},
+                    sources=sources,
                 )
             )
 

@@ -70,6 +70,16 @@ def parse_criteria(data: dict[str, Any]) -> CriteriaSet:
             expected = formula.get("expected_unit")
             if expected not in units:
                 raise ValueError(f"criterion {cid}: formula expected_unit {expected!r} is not declared")
+            role_units = {item["role"]: item["unit"] for item in evidence}
+            if expected == "ratio":
+                if "/" not in expr:
+                    raise ValueError(f"criterion {cid}: ratio formula must divide two values")
+            else:
+                mismatched = {u for u in role_units.values() if u != expected}
+                if mismatched:
+                    raise ValueError(
+                        f"criterion {cid}: formula units {sorted(mismatched)} do not match {expected}"
+                    )
             compare = formula.get("compare")
             if compare and compare.get("op") not in {">=", "<=", ">", "<", "==", "!="}:
                 raise ValueError(f"criterion {cid}: unsupported compare op")

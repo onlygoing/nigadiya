@@ -39,6 +39,7 @@ def test_rule_results(report):
 def test_calculation_is_traceable(report):
     calc = next(c for c in report.calculations if c.criterion_id == "C-05")
     assert calc.inputs == {"confirmed_lines": 19.0, "total_lines": 20.0}
+    assert calc.sources == {"confirmed_lines": "act (p.1)", "total_lines": "act (p.1)"}
     assert abs(calc.value - 0.95) < 1e-9
     assert calc.compare_result == "pass"
 
@@ -52,6 +53,7 @@ def test_gaps_for_missing_roles(report):
 def test_export_contains_sources_and_no_verdict(report):
     markdown = to_markdown(report)
     assert "C-01" in markdown and "p.2" in markdown
+    assert "| Found | Where |" in markdown
     assert "не соответствует" not in markdown.lower()
     payload = to_json(report)
     assert '"criteria_set_id": "criteria-demo-01"' in payload

@@ -124,6 +124,7 @@ class Calculation:
     unit: str
     compare_result: str
     inputs: dict[str, float]
+    sources: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -133,6 +134,7 @@ class Calculation:
             "unit": self.unit,
             "compare_result": self.compare_result,
             "inputs": self.inputs,
+            "sources": self.sources,
         }
 
 
