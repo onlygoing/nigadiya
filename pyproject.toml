@@ -5,6 +5,7 @@ description = "Traceable preliminary check of procurement document packages"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.110",
+    "python-multipart>=0.0.9",
     "uvicorn>=0.27",
     "PyYAML>=6.0",
     "python-docx>=1.1",
