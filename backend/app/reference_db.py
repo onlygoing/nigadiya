@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import json
 import os
-import sqlite3
 from pathlib import Path
 from typing import Any
 
 from .criteria import parse_criteria
+from .db import open_db
 from .extraction import distinct_values, extract_facts
 from .models import CriteriaSet, Criterion, Document, SourceRef
 
@@ -30,7 +30,7 @@ def init_db() -> None:
     """Create the schema without touching existing rows."""
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path) as connection:
+    with open_db(path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(
             """
@@ -64,7 +64,7 @@ def seed() -> int:
     init_db()
     payload = json.loads(SOURCE_PATH.read_text(encoding="utf-8"))
     count = 0
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         for profile in payload["profiles"]:
             count += len(profile["checks"])
@@ -115,7 +115,7 @@ def seed() -> int:
 
 def _ensure_seeded() -> None:
     init_db()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         row = connection.execute("SELECT COUNT(*) FROM reference_sets").fetchone()
     if not row or not row[0]:
         seed()
@@ -123,7 +123,7 @@ def _ensure_seeded() -> None:
 
 def list_profiles() -> list[dict[str, Any]]:
     _ensure_seeded()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         rows = connection.execute(
             """
             SELECT s.criteria_set_id, s.title, s.source_criteria,
@@ -151,7 +151,7 @@ def get_profile(criteria_set_id: str | None) -> dict[str, Any] | None:
     if not criteria_set_id:
         return None
     _ensure_seeded()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         profile_row = connection.execute(
             """
             SELECT criteria_set_id, title, source_criteria, note
@@ -192,7 +192,7 @@ def get_profile(criteria_set_id: str | None) -> dict[str, Any] | None:
 def save_profile(profile: dict[str, Any]) -> int:
     """Upsert a profile without deleting rows from other profiles."""
     init_db()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
             """

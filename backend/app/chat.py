@@ -7,10 +7,11 @@ are stored here.
 from __future__ import annotations
 
 import os
-import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any
+
+from .db import open_db
 
 THREAD_ID = "demo-thread"
 ROLES = ("buyer", "supplier")
@@ -28,7 +29,7 @@ def files_dir() -> Path:
 def init_db() -> None:
     db_path().parent.mkdir(parents=True, exist_ok=True)
     files_dir().mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS chat_messages (
@@ -69,7 +70,7 @@ def add_text(sender_role: str, text: str) -> dict[str, Any]:
         raise ValueError(f"Unknown sender role: {sender_role}")
     message_id = str(uuid.uuid4())
     init_db()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         connection.execute(
             "INSERT INTO chat_messages "
             "(id, thread_id, sender_role, kind, text) VALUES (?, ?, ?, 'text', ?)",
@@ -90,7 +91,7 @@ def add_contract(
     init_db()
     path = files_dir() / f"{message_id}-{safe_name}"
     path.write_bytes(content)
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         connection.execute(
             "INSERT INTO chat_messages "
             "(id, thread_id, sender_role, kind, text, file_name, file_path, size) "
@@ -102,7 +103,7 @@ def add_contract(
 
 def list_messages() -> list[dict[str, Any]]:
     init_db()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         rows = connection.execute(
             "SELECT id, thread_id, sender_role, kind, text, file_name, file_path, "
             "size, created_at FROM chat_messages WHERE thread_id = ? "
@@ -114,7 +115,7 @@ def list_messages() -> list[dict[str, Any]]:
 
 def get_message(message_id: str) -> dict[str, Any] | None:
     init_db()
-    with sqlite3.connect(db_path()) as connection:
+    with open_db(db_path()) as connection:
         row = connection.execute(
             "SELECT id, thread_id, sender_role, kind, text, file_name, file_path, "
             "size, created_at FROM chat_messages WHERE id = ? AND thread_id = ?",
