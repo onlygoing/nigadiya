@@ -212,6 +212,30 @@ uvicorn app.main:app --reload
 `runs`, `letters`, `tp`, `fp`, `fn`, `precision`, `recall`, `f1`,
 `median_seconds_per_page`. Спаны сравниваются по `(start, end, kind)`.
 
+## 6.1. Системные промпты
+
+Готовые пресеты лежат в `backend/resources/prompts/` и доступны через API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| `GET` | `/api/prompts` | Список пресетов: `id`, `label`, `description`, `system_prompt` |
+| `GET` | `/api/prompts/{prompt_id}` | Один пресет; `404`, если id неизвестен |
+
+Четыре пресета: `procurement-officer` (специалист по закупкам), `lawyer`
+(юрист), `technical-specialist` (технический специалист), `editor` (редактор).
+В интерфейсе выбранная роль только отображается: поле `system_prompt` доступно
+для чтения и не отправляется как пользовательский промпт.
+
+Чтобы применить роль при создании проверки, передайте в `POST /api/checks`
+Form-поле `prompt_asset_id`. Поле `system_prompt` принимается для обратной
+совместимости; обязательные правила верификации добавляются поверх любого
+промпта и не отключаются. Результат `GET /api/checks/{check_id}` содержит
+объект `prompt` с полями `asset_id`, `label` и `system_prompt`, чтобы было
+видно, под каким промптом получен ответ модели.
+
+CLI: `python -m app.prompt_assets list` и
+`python -m app.prompt_assets show <id>`.
+
 ## 7. Переменные окружения модели
 
 | Переменная | Назначение |

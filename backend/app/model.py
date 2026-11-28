@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from .models import Document
 
 SYSTEM_PROMPT = """Ты анализируешь комплект документов закупки по 44-ФЗ.
-Ты не принимаешь решений по заявке и не пишешь вердиктов «соответствует / не соответствует».
+Ты не принимаешь решений по заявке и не пишешь итоговых вердиктов о прохождении проверки.
 
 Верни ТОЛЬКО JSON вида:
 {"findings": [{"id": "F-01", "kind": "contradiction|ambiguity|gap|normative",
@@ -57,6 +57,7 @@ def build_prompt(
     documents: list[Document],
     criteria: dict | None = None,
     registry: dict | None = None,
+    system_prompt: str | None = None,
 ) -> tuple[str, str]:
     blocks: list[str] = []
     for document in documents:
@@ -79,7 +80,8 @@ def build_prompt(
         context += (
             "\n\nРеестр норм пуст: не указывай field regulation ни в одном замечании."
         )
-    return SYSTEM_PROMPT, "Разбери документы и верни JSON по схеме.\n\n" + context
+    prompt = system_prompt if system_prompt is not None else SYSTEM_PROMPT
+    return prompt, "Разбери документы и верни JSON по схеме.\n\n" + context
 
 
 def call_model(config: ModelConfig, system_prompt: str, user_prompt: str) -> dict:

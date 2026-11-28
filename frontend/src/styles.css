@@ -358,6 +358,17 @@ p { margin: 0; }
 }
 .metrics-grid b { font-family: var(--mono); font-size: 15px; }
 
+.prompt-controls {
+  display: flex; flex-direction: column; gap: 12px; margin-top: 18px;
+}
+.prompt-controls select { min-width: 260px; }
+.prompt-text textarea {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  padding: 12px 14px; border: 1px solid var(--line-strong); background: var(--mist);
+  font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--jet);
+}
+.prompt-text textarea:focus { outline: 2px solid var(--jet-soft); outline-offset: 1px; }
+
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; background: var(--cloud); }
   .sidebar { position: static; min-height: 0; min-width: 0; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px 18px; }

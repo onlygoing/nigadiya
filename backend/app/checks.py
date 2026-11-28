@@ -11,7 +11,7 @@ from typing import Any
 
 from . import analogs as analogs_module
 from . import model as model_module
-from . import reference_db, storage
+from . import prompt_assets, reference_db, storage
 from .documents import infer_document_type, split_pages, _read_text
 from .findings import analyze_documents, validate_regulations, verify_quotes
 from .models import Document
@@ -150,6 +150,10 @@ def create_check(
                 message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
                 warnings.append(f"Эталонная сверка недоступна: {message[:200]}")
         config = ModelConfig.from_env().with_overrides(overrides)
+        prompt = prompt_assets.resolve_system_prompt(
+            asset_id=(overrides or {}).get("prompt_asset_id"),
+            custom_prompt=(overrides or {}).get("system_prompt"),
+        )
         payload: dict[str, Any] | None = None
         mode = "demo"
         model_called = False
@@ -157,7 +161,7 @@ def create_check(
         privacy: dict[str, Any] = {"redacted_count": 0}
         try:
             system_prompt, user_prompt = model_module.build_prompt(
-                documents, criteria, registry
+                documents, criteria, registry, prompt["system_prompt"]
             )
             router_result = asyncio.run(
                 ModelRouter(config).analyze(system_prompt, user_prompt)
@@ -196,6 +200,7 @@ def create_check(
             models=models,
             privacy=privacy,
             criteria_set_id=criteria_id,
+            prompt=prompt,
             reference=reference,
             pages=pages,
             findings=[finding.to_dict() for finding in findings],

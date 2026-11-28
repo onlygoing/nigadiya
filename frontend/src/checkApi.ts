@@ -10,6 +10,15 @@ export interface ModelOptions {
   globalModel?: string;
   localBaseUrl?: string;
   localModel?: string;
+  promptAssetId?: string;
+  systemPrompt?: string;
+}
+
+export interface PromptAsset {
+  id: string;
+  label: string;
+  description: string;
+  system_prompt: string;
 }
 
 export interface ModelsStatus {
@@ -52,6 +61,12 @@ function apiRoot(base: string): string {
 export async function getModelsStatus(base: string): Promise<ModelsStatus> {
   const response = await fetch(`${apiRoot(base)}/models/status`);
   if (!response.ok) throw new Error(`Сервис статуса моделей вернул ошибку ${response.status}`);
+  return response.json();
+}
+
+export async function getPromptAssets(base: string): Promise<PromptAsset[]> {
+  const response = await fetch(`${apiRoot(base)}/prompts`);
+  if (!response.ok) throw new Error(`Сервис промптов вернул ошибку ${response.status}`);
   return response.json();
 }
 
@@ -252,6 +267,8 @@ export async function submitCheck(
   if (options.globalModel) form.append("global_model", options.globalModel);
   if (options.localBaseUrl) form.append("local_base_url", options.localBaseUrl);
   if (options.localModel) form.append("local_model", options.localModel);
+  if (options.promptAssetId) form.append("prompt_asset_id", options.promptAssetId);
+  if (options.systemPrompt) form.append("system_prompt", options.systemPrompt);
   const response = await fetch(`${apiRoot(base)}/checks`, {
     method: "POST",
     body: form,

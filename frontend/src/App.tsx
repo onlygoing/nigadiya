@@ -8,6 +8,7 @@ import {
   checkSpelling,
   getCheck,
   getModelsStatus,
+  getPromptAssets,
   getSpellingMetrics,
   normalizeResponse,
   submitCheck,
@@ -22,20 +23,22 @@ import type {
   ModelMode,
   ModelsStatus,
   PrivacyLevel,
+  PromptAsset,
   Source,
   SpellingIssue,
   SpellingMetrics,
 } from "./checkApi";
 import { createReportDocx } from "./docxExport";
 
-type Section = "upload" | "status" | "findings" | "spelling" | "export";
+type Section = "upload" | "status" | "findings" | "spelling" | "prompts" | "export";
 
 const SECTIONS: { id: Section; number: string; label: string; hint: string }[] = [
   { id: "upload", number: "01", label: "Загрузка", hint: "комплект документов" },
   { id: "status", number: "02", label: "Проверка", hint: "состояние запроса" },
   { id: "findings", number: "03", label: "Замечания", hint: "таблица расхождений" },
   { id: "spelling", number: "04", label: "Правописание", hint: "проверка писем" },
-  { id: "export", number: "05", label: "Экспорт", hint: "отчёт" },
+  { id: "prompts", number: "05", label: "Промпт", hint: "роль модели" },
+  { id: "export", number: "06", label: "Экспорт", hint: "отчёт" },
 ];
 
 const SPELLING_KIND_LABEL: Record<string, string> = {
@@ -128,6 +131,10 @@ export default function App() {
   const [spellingMetrics, setSpellingMetrics] =
     useState<SpellingMetrics | null>(null);
   const [spellingNotice, setSpellingNotice] = useState("");
+  const [promptAssets, setPromptAssets] = useState<PromptAsset[]>([]);
+  const [promptAssetId, setPromptAssetId] = useState("procurement-officer");
+  const [systemPrompt, setSystemPrompt] = useState("");
+  const [promptNotice, setPromptNotice] = useState("");
   const [dragging, setDragging] = useState(false);
   const runRef = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -159,6 +166,26 @@ export default function App() {
     getModelsStatus(apiBase)
       .then((next) => { if (!cancelled) setModelsStatus(next); })
       .catch(() => { if (!cancelled) setModelsStatus(null); });
+    return () => { cancelled = true; };
+  }, [apiBase]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPromptAssets(apiBase)
+      .then((next) => {
+        if (cancelled) return;
+        setPromptAssets(next);
+        const selected =
+          next.find((asset) => asset.id === "procurement-officer") ?? next[0];
+        setPromptAssetId(selected?.id ?? "");
+        setSystemPrompt(selected?.system_prompt ?? "");
+        setPromptNotice(
+          next.length ? `Доступно ролей: ${next.length}.` : "Пресеты не найдены.",
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setPromptNotice("Не удалось загрузить пресеты промпта.");
+      });
     return () => { cancelled = true; };
   }, [apiBase]);
 
@@ -252,6 +279,7 @@ export default function App() {
           globalApiKey,
           globalBaseUrl,
           globalModel,
+          promptAssetId: promptAssetId || undefined,
         });
         if (runRef.current !== run) return;
         setCheckId(created.id);
@@ -725,8 +753,40 @@ export default function App() {
             )}
           </section>
 
+          <section id="prompts" className="block">
+            <p className="eyebrow">Результат 06</p>
+            <h2>Системный промпт</h2>
+            <p className="lead">
+              Выберите роль модели — готовый пресет подставит системный промпт.
+              Текст доступен только для просмотра.
+            </p>
+            <div className="prompt-controls">
+              <label className="select-line">
+                Роль модели
+                <select
+                  value={promptAssetId}
+                  onChange={(event) => {
+                    const nextId = event.target.value;
+                    setPromptAssetId(nextId);
+                    const asset = promptAssets.find((item) => item.id === nextId);
+                    setSystemPrompt(asset?.system_prompt ?? "");
+                  }}
+                >
+                  {promptAssets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>{asset.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="input-line prompt-text">
+                Системный промпт
+                <textarea value={systemPrompt} readOnly rows={12} />
+              </label>
+              <p className="muted" role="note">{promptNotice}</p>
+            </div>
+          </section>
+
           <section id="export" className="block">
-            <p className="eyebrow">Результат 05</p>
+            <p className="eyebrow">Результат 06</p>
             <h2>Экспорт отчёта</h2>
             <p className="lead">Отчёт сохраняет статус, замечания, цитаты и связи с аналогами в Word.</p>
             <div className="action-row">

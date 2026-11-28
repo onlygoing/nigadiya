@@ -158,12 +158,33 @@ recall, F1 и медианное время на страницу. В API: `POST
 Набор писем и таблицы лежат в `backend/resources/spellcheck/` и не попадают
 в монтируемый том `backend-data`.
 
+## Системные промпты
+
+Готовые пресеты для четырёх ролей лежат в `backend/resources/prompts/`:
+`procurement-officer` (специалист по закупкам), `lawyer` (юрист),
+`technical-specialist` (технический специалист), `editor` (редактор).
+В интерфейсе раздел «Промпт» показывает выбранный системный промпт только
+для чтения; редактирование текста не предусмотрено. Обязательные правила
+проверки цитат и отсутствия вердиктов добавляются бэкендом поверх пресета.
+
+```bash
+cd backend
+python -m app.prompt_assets list
+python -m app.prompt_assets show lawyer
+```
+
+В запросе `POST /api/checks` роль выбирается полем `prompt_asset_id`.
+Результат проверки содержит метаданные `prompt` с id, названием и итоговым
+текстом промпта. CLI и пресеты описаны в [контракте API](backend/docs/api.md).
+
 ## HTTP API
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
 | `GET` | `/health`, `/api/health` | `{"status":"ok"}` |
 | `GET` | `/api/models/status` | Доступность локальной и глобальной моделей |
+| `GET` | `/api/prompts` | Список пресетов системного промпта |
+| `GET` | `/api/prompts/{prompt_id}` | Один пресет по идентификатору |
 | `POST` | `/api/spellcheck` | Замечания по тексту письма; исходник не меняется |
 | `GET` | `/api/spellcheck/evaluation` | Precision/recall/F1 и медиана времени, 3 прогона |
 | `POST` | `/api/checks` | Создать проверку: `files` (повторяется), `criteria`, переопределения моделей |
@@ -254,7 +275,7 @@ git; ключи в репозиторий не коммитятся. Если н
 
 Проверки запускались локально 28 ноября 2026 года:
 
-* `python -m pytest -q` в `backend/` — **92 passed** (Python 3.14.9).
+* `python -m pytest -q` в `backend/` — **98 passed** (Python 3.14.9).
 * `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
 * `python -m app.reference_db init/list/show` — база эталонов создаётся и
   читается; сверка демо-пакета даёт `match`, `mismatch` и `conflict` с источниками.

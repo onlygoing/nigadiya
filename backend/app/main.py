@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import spellcheck, storage
+from . import prompt_assets, spellcheck, storage
 from .checks import DISCLAIMER, create_check, get_check
 from .export import to_json, to_markdown
 from .model_config import ModelConfig
@@ -60,6 +60,23 @@ def api_health() -> dict[str, str]:
 def models_status() -> dict[str, bool]:
     """Reachability of the local and global endpoints from the backend."""
     return asyncio.run(ModelRouter(ModelConfig.from_env()).status())
+
+
+@app.get("/api/prompts")
+def prompts_list() -> list[dict]:
+    """Ready-made system prompts grouped by professional role."""
+    return prompt_assets.load_assets()
+
+
+@app.get("/api/prompts/{prompt_id}")
+def prompt_detail(prompt_id: str) -> dict:
+    """Return one ready-made system prompt."""
+    asset = prompt_assets.get_asset(prompt_id)
+    if asset is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="prompt asset not found")
+    return asset
 
 
 @app.post("/api/spellcheck")
@@ -184,6 +201,8 @@ try:
         global_api_key: str | None = Form(None),
         global_base_url: str | None = Form(None),
         global_model: str | None = Form(None),
+        prompt_asset_id: str | None = Form(None),
+        system_prompt: str | None = Form(None),
     ) -> dict:
         uploads = [
             (Path(upload.filename or "document.txt").name, upload.file.read())
@@ -200,6 +219,8 @@ try:
                 "global_api_key": global_api_key,
                 "global_base_url": global_base_url,
                 "global_model": global_model,
+                "prompt_asset_id": prompt_asset_id,
+                "system_prompt": system_prompt,
             }.items()
             if value is not None
         }
