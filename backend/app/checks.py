@@ -147,6 +147,10 @@ def create_check(
     from .model_router import ModelRouter
 
     check_id = str(uuid.uuid4())
+    criteria_id: str | None = None
+    prompt: dict | None = None
+    models: list[str] = []
+    privacy: str | None = None
     try:
         if not files:
             raise ValueError("No files uploaded")
@@ -254,13 +258,33 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            criteria_set_id=criteria_id,
+            prompt=prompt,
+            models=models,
+            privacy=privacy,
             error=(
                 f"Unsupported file: {name}. "
                 f"Supported formats: {', '.join(SUPPORTED_SUFFIXES)}"
             ),
         )
     except ValueError as error:
-        return _result(check_id, "failed", error=str(error))
+        return _result(
+            check_id,
+            "failed",
+            criteria_set_id=criteria_id,
+            prompt=prompt,
+            models=models,
+            privacy=privacy,
+            error=str(error),
+        )
     except Exception as error:
         message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
-        return _result(check_id, "failed", error=f"Check failed: {message}")
+        return _result(
+            check_id,
+            "failed",
+            criteria_set_id=criteria_id,
+            prompt=prompt,
+            models=models,
+            privacy=privacy,
+            error=f"Check failed: {message}",
+        )

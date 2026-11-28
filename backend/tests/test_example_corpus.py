@@ -102,6 +102,7 @@ def test_all_discrepancy_kinds_are_collected(tmp_path, monkeypatch):
     with zipfile.ZipFile(archive, "w") as handle:
         handle.writestr("a.txt", "Сумма 2000000 руб.")
         handle.writestr("b.txt", "Сумма 3000000 руб.")
+        handle.writestr("c.txt", "Предмет: поставка.")
     monkeypatch.setattr(example_corpus, "EXAMPLE_ZIP", archive)
 
     criteria = parse_criteria(
@@ -142,8 +143,9 @@ def test_all_discrepancy_kinds_are_collected(tmp_path, monkeypatch):
         "conflict_between_uploaded_documents",
         "missing_in_uploaded_package",
         "different_from_example",
+        "missing_in_example",
     }
-    assert report["examples_count"] == 2
+    assert report["examples_count"] == 3
 
 
 def test_russian_file_names_are_typed() -> None:

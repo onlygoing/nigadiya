@@ -102,7 +102,9 @@ def test_check_result_reports_edited_prompt() -> None:
 
         result = client.get(f"/api/checks/{check_id}")
         assert result.status_code == 200
-        prompt = result.json()["prompt"]
+        body = result.json()
+        assert {"example_comparison", "prompt", "models", "privacy"}.issubset(body)
+        prompt = body["prompt"]
         assert prompt["asset_id"] == "custom"
         assert "Проверь только сроки." in prompt["system_prompt"]
         assert prompt_assets.MANDATORY_RULES.strip() in prompt["system_prompt"]
