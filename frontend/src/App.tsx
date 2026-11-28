@@ -49,13 +49,8 @@ type Section =
 
 const SECTIONS: { id: Section; number: string; label: string; hint: string }[] = [
   { id: "upload", number: "01", label: "Загрузка", hint: "комплект документов" },
-  { id: "status", number: "02", label: "Проверка", hint: "состояние запроса" },
-  { id: "findings", number: "03", label: "Замечания", hint: "таблица расхождений" },
-  { id: "examples", number: "04", label: "Примеры", hint: "сверка с образцами" },
-  { id: "spelling", number: "05", label: "Правописание", hint: "проверка писем" },
-  { id: "prompts", number: "06", label: "Промпт", hint: "роль модели" },
-  { id: "chat", number: "07", label: "Переписка", hint: "закупщик и поставщик" },
-  { id: "export", number: "08", label: "Экспорт", hint: "отчёт" },
+  { id: "findings", number: "02", label: "Замечания", hint: "ошибки в контракте" },
+  { id: "export", number: "03", label: "Экспорт", hint: "отчёт в Word" },
 ];
 
 const SPELLING_KIND_LABEL: Record<string, string> = {
@@ -136,6 +131,7 @@ function StepMark({ state }: { state: "pending" | "done" | "idle" }) {
 
 export default function App() {
   const [section, setSection] = useState<Section>("upload");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [criteriaFile, setCriteriaFile] = useState<File | null>(null);
   const [demoMode, setDemoMode] = useState(true);
@@ -181,7 +177,6 @@ export default function App() {
   const criteriaInput = useRef<HTMLInputElement>(null);
   const chatFileInput = useRef<HTMLInputElement>(null);
 
-  const activeScenario = DEMO_SCENARIOS.find((item) => item.id === scenario)!;
   const stepOrder: CheckStatus[] = ["queued", "processing", "completed"];
   const stepIndex = stepOrder.indexOf(status as CheckStatus);
   const response: CheckResponse = useMemo(
@@ -203,6 +198,15 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [source]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -494,10 +498,9 @@ export default function App() {
             ))}
           </nav>
           <div className="side-card">
-            <p className="eyebrow">Демо-сценарий</p>
-            <strong>{activeScenario.label}</strong>
-            <p className="muted">{activeScenario.hint}</p>
-            <p className="muted">Первый сценарий команды — закупка на создание ГИС.</p>
+            <p className="eyebrow">Как это работает</p>
+            <strong>Пакет документов → таблица расхождений → отчёт</strong>
+            <p className="muted">Остальные разделы и настройки — в панели «Настройки» ниже.</p>
           </div>
         </aside>
 
@@ -511,117 +514,6 @@ export default function App() {
                 ? " Интерфейс показывает учебный ответ без вызова модели."
                 : " Проверка выполняется бэкендом с выбранной моделью."}
             </p>
-
-            <div className="mode-row">
-              <label className="check-line">
-                <input
-                  type="checkbox"
-                  checked={demoMode}
-                  onChange={(event) => {
-                    setDemoMode(event.target.checked);
-                    reset();
-                  }}
-                />
-                Использовать демоответ
-              </label>
-              {demoMode ? (
-                <label className="select-line">
-                  Сценарий
-                  <select
-                    value={scenario}
-                    onChange={(event) => {
-                      setScenario(event.target.value as DemoScenario);
-                      reset();
-                    }}
-                  >
-                    {DEMO_SCENARIOS.map((item) => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <label className="input-line">
-                  Адрес сервера
-                  <input value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
-                </label>
-              )}
-            </div>
-
-            <div className="model-row">
-              <label className="select-line">
-                Режим моделей
-                <select value={mode} onChange={(event) => setMode(event.target.value as ModelMode)}>
-                  <option value="local">только локальная</option>
-                  <option value="global">только глобальная</option>
-                  <option value="hybrid">локальная + глобальная</option>
-                </select>
-              </label>
-              <label className="select-line">
-                Конфиденциальность
-                <select
-                  value={privacyLevel}
-                  onChange={(event) => setPrivacyLevel(event.target.value as PrivacyLevel)}
-                >
-                  <option value="off">выключена</option>
-                  <option value="balanced">баланс</option>
-                  <option value="strict">строго</option>
-                </select>
-              </label>
-              <span className="model-status muted">
-                Локальная модель: {modelsStatus?.local ? "доступна" : "недоступна"} ·
-                Глобальная модель: {modelsStatus?.global ? "доступна" : "недоступна"}
-              </span>
-              <label className="input-line">
-                Базовый URL локальной модели
-                <input
-                  value={localBaseUrl}
-                  placeholder="http://ollama:11434/v1"
-                  onChange={(event) => setLocalBaseUrl(event.target.value)}
-                />
-              </label>
-              <label className="input-line">
-                Имя локальной модели
-                <input
-                  value={localModel}
-                  placeholder="qwen2.5:3b"
-                  onChange={(event) => setLocalModel(event.target.value)}
-                />
-              </label>
-              <label className="input-line">
-                API-ключ (глобальная модель)
-                <span className="key-field">
-                  <input
-                    type={showKey ? "text" : "password"}
-                    value={globalApiKey}
-                    placeholder="••••••••"
-                    onChange={(event) => setGlobalApiKey(event.target.value)}
-                    autoComplete="off"
-                  />
-                  <button type="button" onClick={() => setShowKey((value) => !value)}>
-                    {showKey ? "Скрыть" : "Показать"}
-                  </button>
-                </span>
-              </label>
-              <label className="input-line">
-                Базовый URL глобальной модели
-                <input
-                  value={globalBaseUrl}
-                  placeholder="https://api.openai.com/v1"
-                  onChange={(event) => setGlobalBaseUrl(event.target.value)}
-                />
-              </label>
-              <label className="input-line">
-                Имя глобальной модели
-                <input
-                  value={globalModel}
-                  placeholder="gpt-4o-mini"
-                  onChange={(event) => setGlobalModel(event.target.value)}
-                />
-              </label>
-              <p className="muted">
-                Ключ из этой формы живёт только в памяти страницы и не сохраняется на диск.
-              </p>
-            </div>
 
             <div
               className={`dropzone ${dragging ? "is-dragging" : ""}`}
@@ -644,24 +536,6 @@ export default function App() {
               <button className="link-button" onClick={() => addFiles(demoFiles())}>
                 Подставить демо-комплект
               </button>
-            </div>
-
-            <div className="input-line">
-              Набор критериев для сверки с примерами (JSON)
-              <input
-                ref={criteriaInput}
-                type="file"
-                accept=".json,application/json"
-                onChange={(event) => {
-                  setCriteriaFile(event.target.files?.[0] ?? null);
-                  event.target.value = "";
-                }}
-              />
-              {criteriaFile && (
-                <button className="link-button" onClick={() => setCriteriaFile(null)}>
-                  Убрать: {criteriaFile.name}
-                </button>
-              )}
             </div>
 
             {files.length > 0 && (
@@ -694,41 +568,27 @@ export default function App() {
             </div>
           </section>
 
-          <section id="status" className="block">
+          <section id="findings" className="block">
             <p className="eyebrow">Результат 02</p>
-            <h2>Состояние проверки</h2>
-            <div className="steps">
-              {stepOrder.map((step, index) => {
-                const done =
-                  status === "completed"
-                    ? true
-                    : status === "failed"
-                      ? index < 2
-                      : index < stepIndex;
-                const pending =
-                  (status === "queued" || status === "processing") && index === stepIndex;
-                return (
-                  <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <b>{STATUS_LABEL[step]}</b>
-                    <StepMark state={pending ? "pending" : done ? "done" : "idle"} />
-                  </div>
-                );
-              })}
-            </div>
-            <div className={`status-panel status-${status}`}>
-              <span className="status-dot" />
-              <div>
-                <strong>{status === "idle" ? "Проверка не запускалась" : STATUS_LABEL[status as CheckStatus]}</strong>
-                <p className="muted">
-                  {status === "idle" && "Выберите файлы или демо-сценарий и нажмите «Проверить комплект»."}
-                  {status === "queued" && "Запрос принят, ожидает обработки."}
-                  {status === "processing" && "ИИ сопоставляет условия комплекта."}
-                  {status === "completed" && "Отчёт готов, откройте таблицу замечаний."}
-                  {status === "failed" && "Проверка прервана, причина указана ниже."}
-                </p>
-                {checkId && <p className="mono">Номер проверки: {checkId}</p>}
-              </div>
+            <h2>Замечания</h2>
+            <p className="lead">
+              «Пункт или фрагмент» содержит все источники замечания. Ассистент не выносит
+              вердикт по заявке и не выбирает «наиболее вероятное» значение.
+            </p>
+
+            <div className="result-line">
+              <strong>
+                {status === "idle" ? "Проверка не запускалась" : STATUS_LABEL[status as CheckStatus]}
+              </strong>
+              <span className="muted">
+                {status === "completed"
+                  ? `Замечаний: ${findings.length}.`
+                  : status === "failed"
+                    ? "Проверка прервана."
+                    : status === "idle"
+                      ? "Загрузите документы и нажмите «Проверить комплект»."
+                      : "Идёт проверка комплекта."}
+              </span>
             </div>
             {error && (
               <div className="error-box" role="alert">
@@ -736,15 +596,6 @@ export default function App() {
                 <p>{error}</p>
               </div>
             )}
-          </section>
-
-          <section id="findings" className="block">
-            <p className="eyebrow">Результат 03</p>
-            <h2>Замечания</h2>
-            <p className="lead">
-              «Пункт или фрагмент» содержит все источники замечания. Ассистент не выносит
-              вердикт по заявке и не выбирает «наиболее вероятное» значение.
-            </p>
 
             {status === "completed" && findings.length === 0 ? (
               <div className="empty-box">
@@ -804,6 +655,181 @@ export default function App() {
               </div>
             )}
           </section>
+
+          {settingsOpen && (
+            <div id="settings-overlay" className="settings-overlay" role="dialog" aria-modal="true" aria-label="Настройки">
+              <div className="settings-panel">
+                <div className="settings-head">
+                  <div>
+                    <p className="eyebrow">Дополнительно</p>
+                    <h2>Настройки</h2>
+                  </div>
+                  <button
+                    className="icon-button"
+                    onClick={() => setSettingsOpen(false)}
+                    aria-label="Закрыть настройки"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <section className="block">
+                  <p className="eyebrow">Режим проверки</p>
+                  <h3>Демо и модель</h3>
+                  <div className="mode-row">
+                    <label className="check-line">
+                      <input
+                        type="checkbox"
+                        checked={demoMode}
+                        onChange={(event) => {
+                          setDemoMode(event.target.checked);
+                          reset();
+                        }}
+                      />
+                      Использовать демоответ
+                    </label>
+                    {demoMode ? (
+                      <label className="select-line">
+                        Сценарий
+                        <select
+                          value={scenario}
+                          onChange={(event) => {
+                            setScenario(event.target.value as DemoScenario);
+                            reset();
+                          }}
+                        >
+                          {DEMO_SCENARIOS.map((item) => (
+                            <option key={item.id} value={item.id}>{item.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <label className="input-line">
+                        Адрес сервера
+                        <input value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
+                      </label>
+                    )}
+                  </div>
+
+                  <div className="model-row">
+                    <label className="select-line">
+                      Режим моделей
+                      <select value={mode} onChange={(event) => setMode(event.target.value as ModelMode)}>
+                        <option value="local">только локальная</option>
+                        <option value="global">только глобальная</option>
+                        <option value="hybrid">локальная + глобальная</option>
+                      </select>
+                    </label>
+                    <label className="select-line">
+                      Конфиденциальность
+                      <select
+                        value={privacyLevel}
+                        onChange={(event) => setPrivacyLevel(event.target.value as PrivacyLevel)}
+                      >
+                        <option value="off">выключена</option>
+                        <option value="balanced">баланс</option>
+                        <option value="strict">строго</option>
+                      </select>
+                    </label>
+                    <span className="model-status muted">
+                      Локальная модель: {modelsStatus?.local ? "доступна" : "недоступна"} ·
+                      Глобальная модель: {modelsStatus?.global ? "доступна" : "недоступна"}
+                    </span>
+                    <label className="input-line">
+                      Базовый URL локальной модели
+                      <input
+                        value={localBaseUrl}
+                        placeholder="http://ollama:11434/v1"
+                        onChange={(event) => setLocalBaseUrl(event.target.value)}
+                      />
+                    </label>
+                    <label className="input-line">
+                      Имя локальной модели
+                      <input
+                        value={localModel}
+                        placeholder="qwen2.5:3b"
+                        onChange={(event) => setLocalModel(event.target.value)}
+                      />
+                    </label>
+                    <label className="input-line">
+                      API-ключ (глобальная модель)
+                      <span className="key-field">
+                        <input
+                          type={showKey ? "text" : "password"}
+                          value={globalApiKey}
+                          placeholder="••••••••"
+                          onChange={(event) => setGlobalApiKey(event.target.value)}
+                          autoComplete="off"
+                        />
+                        <button type="button" onClick={() => setShowKey((value) => !value)}>
+                          {showKey ? "Скрыть" : "Показать"}
+                        </button>
+                      </span>
+                    </label>
+                    <label className="input-line">
+                      Базовый URL глобальной модели
+                      <input
+                        value={globalBaseUrl}
+                        placeholder="https://api.openai.com/v1"
+                        onChange={(event) => setGlobalBaseUrl(event.target.value)}
+                      />
+                    </label>
+                    <label className="input-line">
+                      Имя глобальной модели
+                      <input
+                        value={globalModel}
+                        placeholder="gpt-4o-mini"
+                        onChange={(event) => setGlobalModel(event.target.value)}
+                      />
+                    </label>
+                    <p className="muted">
+                      Ключ из этой формы живёт только в памяти страницы и не сохраняется на диск.
+                    </p>
+                  </div>
+
+                  <div className="input-line">
+                    Набор критериев для сверки с примерами (JSON)
+                    <input
+                      ref={criteriaInput}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={(event) => {
+                        setCriteriaFile(event.target.files?.[0] ?? null);
+                        event.target.value = "";
+                      }}
+                    />
+                    {criteriaFile && (
+                      <button className="link-button" onClick={() => setCriteriaFile(null)}>
+                        Убрать: {criteriaFile.name}
+                      </button>
+                    )}
+                  </div>
+                </section>
+
+                <section className="block">
+                  <p className="eyebrow">Состояние</p>
+                  <h3>Ход проверки</h3>
+                  <div className="steps">
+                    {stepOrder.map((step, index) => {
+                      const done =
+                        status === "completed"
+                          ? true
+                          : status === "failed"
+                            ? index < 2
+                            : index < stepIndex;
+                      const pending =
+                        (status === "queued" || status === "processing") && index === stepIndex;
+                      return (
+                        <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
+                          <span>{String(index + 1).padStart(2, "0")}</span>
+                          <b>{STATUS_LABEL[step]}</b>
+                          <StepMark state={pending ? "pending" : done ? "done" : "idle"} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {checkId && <p className="mono">Номер проверки: {checkId}</p>}
+                </section>
 
           <section id="examples" className="block">
             <p className="eyebrow">Результат 04</p>
@@ -1089,18 +1115,39 @@ export default function App() {
             </div>
           </section>
 
+                <section className="block">
+                  <p className="eyebrow">Дополнительно</p>
+                  <h3>Другие способы экспорта</h3>
+                  <div className="action-row">
+                    <button className="ghost-button" onClick={exportText}>Скачать текст</button>
+                    <button className="ghost-button" onClick={copyText}>Копировать</button>
+                    <button className="ghost-button" onClick={() => window.print()}>Печать</button>
+                  </div>
+                </section>
+              </div>
+            </div>
+          )}
+
           <section id="export" className="block">
-            <p className="eyebrow">Результат 08</p>
+            <p className="eyebrow">Результат 03</p>
             <h2>Экспорт отчёта</h2>
             <p className="lead">Отчёт сохраняет статус, замечания, цитаты и связи с аналогами в Word.</p>
             <div className="action-row">
               <button className="primary-button" onClick={exportDocx}>Скачать Word (.docx)</button>
-              <button className="ghost-button" onClick={exportText}>Скачать текст</button>
-              <button className="ghost-button" onClick={copyText}>Копировать</button>
-              <button className="ghost-button" onClick={() => window.print()}>Печать</button>
             </div>
           </section>
         </main>
+      </div>
+
+      <div className="settings-dock">
+        <button
+          className="settings-toggle"
+          onClick={() => setSettingsOpen((open) => !open)}
+          aria-expanded={settingsOpen}
+          aria-controls="settings-overlay"
+        >
+          {settingsOpen ? "Скрыть настройки" : "Настройки"}
+        </button>
       </div>
 
       {source && (

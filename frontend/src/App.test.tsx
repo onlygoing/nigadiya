@@ -75,6 +75,10 @@ function mockFetch(chatPost?: unknown) {
   return fetchMock;
 }
 
+function openSettings() {
+  fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
+}
+
 describe("App", () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
@@ -84,7 +88,7 @@ describe("App", () => {
     cleanup();
   });
 
-  it("renders all eight sections and loads prompt presets", async () => {
+  it("renders only the three main sections until settings are opened", async () => {
     mockFetch();
 
     render(<App />);
@@ -92,10 +96,14 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { name: "Загрузка комплекта" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Переписка/ })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Экспорт/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("log")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Замечания" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Экспорт отчёта" })).toBeInTheDocument();
+    expect(screen.queryByRole("log")).not.toBeInTheDocument();
 
+    openSettings();
+
+    expect(screen.getByRole("dialog", { name: "Настройки" })).toBeInTheDocument();
+    expect(screen.getByRole("log")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
     });
@@ -107,6 +115,8 @@ describe("App", () => {
   it("switches the chat sender role", async () => {
     mockFetch();
     render(<App />);
+
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
@@ -121,6 +131,8 @@ describe("App", () => {
   it("sends a chat message and shows it in the log", async () => {
     const fetchMock = mockFetch();
     render(<App />);
+
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
@@ -144,9 +156,6 @@ describe("App", () => {
     const fetchMock = mockFetch();
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
-    });
     fireEvent.click(screen.getByRole("button", { name: "Подставить демо-комплект" }));
     fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
 
