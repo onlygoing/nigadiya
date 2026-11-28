@@ -5,8 +5,10 @@ import {
   DEMO_SCENARIOS,
   demoResponse,
   findingText,
+  checkSpelling,
   getCheck,
   getModelsStatus,
+  getSpellingMetrics,
   normalizeResponse,
   submitCheck,
   wait,
@@ -21,16 +23,19 @@ import type {
   ModelsStatus,
   PrivacyLevel,
   Source,
+  SpellingIssue,
+  SpellingMetrics,
 } from "./checkApi";
 import { createReportDocx } from "./docxExport";
 
-type Section = "upload" | "status" | "findings" | "export";
+type Section = "upload" | "status" | "findings" | "spelling" | "export";
 
 const SECTIONS: { id: Section; number: string; label: string; hint: string }[] = [
   { id: "upload", number: "01", label: "Загрузка", hint: "комплект документов" },
   { id: "status", number: "02", label: "Проверка", hint: "состояние запроса" },
   { id: "findings", number: "03", label: "Замечания", hint: "таблица расхождений" },
-  { id: "export", number: "04", label: "Экспорт", hint: "отчёт" },
+  { id: "spelling", number: "04", label: "Правописание", hint: "проверка писем" },
+  { id: "export", number: "05", label: "Экспорт", hint: "отчёт" },
 ];
 
 function demoFiles(): File[] {
@@ -107,6 +112,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [source, setSource] = useState<Source | null>(null);
+  const [spellingText, setSpellingText] = useState(
+    "Просим соглосование договора с ООО Ромшка.\nМаршрут: Санкт-Перербург — Казань.",
+  );
+  const [spellingIssues, setSpellingIssues] = useState<SpellingIssue[]>([]);
+  const [spellingMetrics, setSpellingMetrics] =
+    useState<SpellingMetrics | null>(null);
+  const [spellingNotice, setSpellingNotice] = useState("");
   const [dragging, setDragging] = useState(false);
   const runRef = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -286,6 +298,32 @@ export default function App() {
       setNotice("Текст отчёта скопирован.");
     } catch {
       setNotice("Не удалось скопировать: нет доступа к буферу.");
+    }
+  }
+
+  async function runSpelling() {
+    setSpellingNotice("Проверяем письмо…");
+    try {
+      const response = await checkSpelling(apiBase, spellingText);
+      setSpellingIssues(response.issues);
+      setSpellingNotice(
+        response.issues.length
+          ? `Найдено замечаний: ${response.issues.length}. Исходный текст не изменён.`
+          : "Замечаний нет. Исходный текст не изменён.",
+      );
+    } catch (cause) {
+      setSpellingNotice((cause as Error).message);
+    }
+  }
+
+  async function runSpellingEvaluation() {
+    setSpellingNotice("Считаем метрики по 140 письмам (3 прогона)…");
+    try {
+      const metrics = await getSpellingMetrics(apiBase);
+      setSpellingMetrics(metrics);
+      setSpellingNotice("Метрики получены.");
+    } catch (cause) {
+      setSpellingNotice((cause as Error).message);
     }
   }
 
@@ -601,8 +639,66 @@ export default function App() {
             )}
           </section>
 
-          <section id="export" className="block">
+          <section id="spelling" className="block">
             <p className="eyebrow">Результат 04</p>
+            <h2>Проверка правописания</h2>
+            <p className="lead">
+              Сервис показывает ошибки и вариант исправления рядом с оригиналом.
+              Исходный текст письма не меняется.
+            </p>
+            <textarea
+              className="spelling-input"
+              value={spellingText}
+              onChange={(event) => setSpellingText(event.target.value)}
+              rows={6}
+              aria-label="Текст письма"
+            />
+            <div className="action-row">
+              <button className="primary-button" onClick={runSpelling}>Проверить письмо</button>
+              <button className="ghost-button" onClick={runSpellingEvaluation}>
+                Метрики: 140 писем × 3 прогона
+              </button>
+            </div>
+            {spellingNotice && <p className="notice">{spellingNotice}</p>}
+            {spellingIssues.length > 0 && (
+              <div className="table-wrap spelling-table-wrap">
+                <table className="spelling-table">
+                  <thead>
+                    <tr>
+                      <th>Фрагмент</th>
+                      <th>Вариант</th>
+                      <th>Тип</th>
+                      <th>Источник правила</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {spellingIssues.map((issue, index) => (
+                      <tr key={`${issue.start}-${index}`}>
+                        <td><b>{issue.original}</b></td>
+                        <td>{issue.suggestion}</td>
+                        <td>{issue.kind}</td>
+                        <td className="muted">{issue.source}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {spellingMetrics && (
+              <div className="metrics-grid">
+                <div><span> Precision </span><b>{spellingMetrics.precision.toFixed(3)}</b></div>
+                <div><span> Recall </span><b>{spellingMetrics.recall.toFixed(3)}</b></div>
+                <div><span> F1 </span><b>{spellingMetrics.f1.toFixed(3)}</b></div>
+                <div>
+                  <span> Медиана, с/стр. </span>
+                  <b>{spellingMetrics.median_seconds_per_page.toFixed(6)}</b>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section id="export" className="block">
+            <p className="eyebrow">Результат 05</p>
             <h2>Экспорт отчёта</h2>
             <p className="lead">Отчёт сохраняет статус, замечания, цитаты и analog-связи в Word.</p>
             <div className="action-row">

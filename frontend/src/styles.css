@@ -329,6 +329,35 @@ p { margin: 0; }
 }
 .drawer .muted { margin-top: 12px; font-size: 11px; }
 
+.spelling-input {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  padding: 12px 14px; border: 1px solid var(--line-strong); background: var(--sheet);
+  font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--jet);
+}
+.spelling-input:focus { outline: 2px solid var(--jet-soft); outline-offset: 1px; }
+.spelling-table-wrap { margin-top: 14px; }
+.spelling-table { width: 100%; border-collapse: collapse; min-width: 620px; }
+.spelling-table th {
+  background: var(--mist); text-align: left; padding: 10px 12px;
+  font-family: var(--display); font-size: 10px; font-weight: 900;
+  text-transform: uppercase; border-bottom: 2px solid var(--jet);
+}
+.spelling-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.spelling-table tr:last-child td { border-bottom: 0; }
+.metrics-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px; margin-top: 14px;
+}
+.metrics-grid > div {
+  border: 1px solid var(--line); background: var(--sheet); padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.metrics-grid span {
+  font-family: var(--display); font-size: 10px; font-weight: 900;
+  text-transform: uppercase; color: var(--gray);
+}
+.metrics-grid b { font-family: var(--mono); font-size: 15px; }
+
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; background: var(--cloud); }
   .sidebar { position: static; min-height: 0; min-width: 0; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px 18px; }

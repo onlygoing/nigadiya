@@ -17,6 +17,33 @@ export interface ModelsStatus {
   global: boolean;
 }
 
+export interface SpellingIssue {
+  start: number;
+  end: number;
+  original: string;
+  suggestion: string;
+  kind: string;
+  source: string;
+}
+
+export interface SpellingResponse {
+  issues: SpellingIssue[];
+  text_unchanged: boolean;
+  disclaimer: string;
+}
+
+export interface SpellingMetrics {
+  runs: number;
+  letters: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  median_seconds_per_page: number;
+  tp: number;
+  fp: number;
+  fn: number;
+}
+
 function apiRoot(base: string): string {
   const root = base.replace(/\/$/, "");
   return root.endsWith("/api") ? root : `${root}/api`;
@@ -25,6 +52,27 @@ function apiRoot(base: string): string {
 export async function getModelsStatus(base: string): Promise<ModelsStatus> {
   const response = await fetch(`${apiRoot(base)}/models/status`);
   if (!response.ok) throw new Error(`models/status вернул ${response.status}`);
+  return response.json();
+}
+
+export async function checkSpelling(
+  base: string,
+  text: string,
+): Promise<SpellingResponse> {
+  const response = await fetch(`${apiRoot(base)}/spellcheck`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok) throw new Error(`spellcheck вернул ${response.status}`);
+  return response.json();
+}
+
+export async function getSpellingMetrics(
+  base: string,
+): Promise<SpellingMetrics> {
+  const response = await fetch(`${apiRoot(base)}/spellcheck/evaluation`);
+  if (!response.ok) throw new Error(`evaluation вернул ${response.status}`);
   return response.json();
 }
 
