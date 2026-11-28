@@ -110,9 +110,12 @@ class ModelRouter:
         if "global" in flow and self.config.global_endpoint:
             global_system = system_prompt
             if called:
+                local_payload = json.dumps(payload, ensure_ascii=False)
+                safe_local, _ = redact(local_payload, self.config.privacy_level)
                 global_system += (
-                    "\nСравни findings локальной модели с безопасным текстом. "
-                    "Не выдумывай реквизиты и цитаты."
+                    "\nСравни свои находки с findings локальной модели. "
+                    "Не выдумывай реквизиты и цитаты.\n"
+                    f"Findings локальной модели (маскированные): {safe_local[:12000]}"
                 )
             try:
                 payload = await self._call(

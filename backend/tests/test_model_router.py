@@ -27,6 +27,28 @@ def test_global_mode_never_calls_local():
 
 
 @pytest.mark.asyncio
+async def test_hybrid_sends_only_masked_text_to_global(monkeypatch):
+    captured = []
+
+    async def fake_call(endpoint, system, user):
+        captured.append((endpoint.model, system, user))
+        return {"findings": [{"fragment": "ИНН 7707083893"}], "notes": [], "gaps": []}
+
+    monkeypatch.setattr("app.model_router.ModelRouter._call", staticmethod(fake_call))
+    result = await ModelRouter(_config()).analyze(
+        "system",
+        "Клиент ИНН 7707083893, сумма 100000 руб.",
+        local_ok=True,
+        global_ok=True,
+    )
+    assert result.models == ["local", "global"]
+    assert captured[0][2] == "Клиент ИНН 7707083893, сумма 100000 руб."
+    assert "7707083893" not in captured[1][2]
+    assert "7707083893" not in captured[1][1]
+    assert "Findings локальной модели" in captured[1][1]
+
+
+@pytest.mark.asyncio
 async def test_status_marks_unreachable(monkeypatch):
     router = ModelRouter(_config())
 
