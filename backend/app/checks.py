@@ -134,13 +134,16 @@ def create_check(
     import asyncio
 
     from .model_config import ModelConfig
-    from .model_router import ModelRouter
+    from .model_router import ModelResponseError, ModelRouter
 
     check_id = str(uuid.uuid4())
     criteria_id: str | None = None
     prompt: dict | None = None
     models: list[str] = []
-    privacy: str | None = None
+    privacy: dict[str, Any] | None = None
+    warnings: list[str] = []
+    mode = "demo"
+    model_called = False
     try:
         if not files:
             raise ValueError("No files uploaded")
@@ -179,10 +182,7 @@ def create_check(
             custom_prompt=(overrides or {}).get("system_prompt"),
         )
         payload: dict[str, Any] | None = None
-        mode = "demo"
-        model_called = False
-        models: list[str] = []
-        privacy: dict[str, Any] = {"redacted_count": 0}
+        privacy = {"redacted_count": 0}
         try:
             system_prompt, user_prompt = model_module.build_prompt(
                 documents, criteria, registry, prompt["system_prompt"]
@@ -197,6 +197,8 @@ def create_check(
             if models:
                 mode = config.mode
                 model_called = True
+        except ModelResponseError:
+            raise
         except Exception as error:
             message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
             warnings.append(f"Модель недоступна, демо-режим: {message[:200]}")
@@ -243,15 +245,37 @@ def create_check(
             notes=(payload or {}).get("notes", []),
             gaps=(payload or {}).get("gaps", []),
         )
+    except ModelResponseError as error:
+        message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+        called_models = getattr(error, "models", [])
+        if called_models:
+            models = called_models
+            mode = config.mode
+            model_called = True
+        return _result(
+            check_id,
+            "failed",
+            mode=mode,
+            model_called=model_called,
+            criteria_set_id=criteria_id,
+            prompt=prompt,
+            models=models,
+            privacy=privacy,
+            warnings=warnings,
+            error=f"Модель вызвана, но вернула некорректный JSON: {message}",
+        )
     except UnsupportedFileError as error:
         name = str(error)
         return _result(
             check_id,
             "failed",
+            mode=mode,
+            model_called=model_called,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
             privacy=privacy,
+            warnings=warnings,
             error=(
                 f"Unsupported file: {name}. "
                 f"Supported formats: {', '.join(SUPPORTED_SUFFIXES)}"
@@ -261,10 +285,13 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            mode=mode,
+            model_called=model_called,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
             privacy=privacy,
+            warnings=warnings,
             error=str(error),
         )
     except Exception as error:
@@ -272,9 +299,12 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            mode=mode,
+            model_called=model_called,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
             privacy=privacy,
+            warnings=warnings,
             error=f"Check failed: {message}",
         )

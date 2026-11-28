@@ -33,6 +33,10 @@ class RouterResult:
     warnings: list[str]
 
 
+class ModelResponseError(RuntimeError):
+    """The model answered, but its payload is not valid JSON."""
+
+
 class ModelRouter:
     def __init__(self, config: ModelConfig) -> None:
         self.config = config
@@ -97,12 +101,16 @@ class ModelRouter:
         called: list[str] = []
 
         if "local" in flow:
+            called.append("local")
             try:
                 payload = await self._call(
                     self.config.local, system_prompt, user_prompt
                 )
-                called.append("local")
+            except ModelResponseError as error:
+                error.models = list(called)
+                raise
             except Exception as error:
+                called.remove("local")
                 warnings.append(f"Локальная модель недоступна: {_brief(error)}")
                 if "global" not in flow and global_ok and self.config.global_endpoint:
                     flow = ["global"]
@@ -117,12 +125,16 @@ class ModelRouter:
                     "Не выдумывай реквизиты и цитаты.\n"
                     f"Findings локальной модели (маскированные): {safe_local[:12000]}"
                 )
+            called.append("global")
             try:
                 payload = await self._call(
                     self.config.global_endpoint, global_system, safe_prompt
                 )
-                called.append("global")
+            except ModelResponseError as error:
+                error.models = list(called)
+                raise
             except Exception as error:
+                called.remove("global")
                 if not called:
                     raise
                 warnings.append(f"Глобальная модель недоступна: {_brief(error)}")
@@ -158,9 +170,12 @@ class ModelRouter:
             )
             response.raise_for_status()
             content = response.json()["choices"][0]["message"]["content"]
-        payload = json.loads(content)
+        try:
+            payload = json.loads(content)
+        except (TypeError, ValueError) as error:
+            raise ModelResponseError("модель вернула некорректный JSON") from error
         if not isinstance(payload, dict):
-            raise ValueError("model response is not a JSON object")
+            raise ModelResponseError("модель вернула не JSON-объект")
         return payload
 
 
