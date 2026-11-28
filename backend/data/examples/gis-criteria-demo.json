@@ -1,0 +1,89 @@
+{
+  "criteria_set_id": "gis-synthetic-demo-01",
+  "version": "1.0",
+  "case": "GIS procurement pre-check: synthetic criteria schema example",
+  "units": ["day", "RUB", "count", "ratio"],
+  "notes": "СИНТЕТИЧЕСКИЙ ПРИМЕР для демонстрации схемы критериев. Это не выдержки из 44-ФЗ и не требования к реальной закупке.",
+  "criteria": [
+    {
+      "id": "G-01",
+      "title": "Общий срок создания ГИС не более 180 календарных дней",
+      "unit": "day",
+      "evidence": [
+        {
+          "role": "implementation_term",
+          "document_types": ["contract", "protocol"],
+          "required": true,
+          "keywords": ["срок", "реализац"]
+        }
+      ],
+      "rule": {
+        "op": "<=",
+        "threshold": 180,
+        "expected_unit": "day"
+      }
+    },
+    {
+      "id": "G-02",
+      "title": "Цена госконтракта не более 5000000 RUB",
+      "unit": "RUB",
+      "evidence": [
+        {
+          "role": "contract_price",
+          "document_types": ["contract"],
+          "required": true,
+          "keywords": ["цена", "стоимость"]
+        }
+      ],
+      "rule": {
+        "op": "<=",
+        "threshold": 5000000,
+        "expected_unit": "RUB"
+      }
+    },
+    {
+      "id": "G-03",
+      "title": "В техническом задании указано не менее 3 этапов",
+      "unit": "count",
+      "evidence": [
+        {
+          "role": "stage_count",
+          "document_types": ["other"],
+          "required": true,
+          "keywords": ["этап"]
+        }
+      ],
+      "rule": {
+        "op": ">=",
+        "threshold": 3,
+        "expected_unit": "count"
+      }
+    },
+    {
+      "id": "G-04",
+      "title": "Доля этапов с указанным сроком не ниже 0.95",
+      "unit": "ratio",
+      "evidence": [
+        {
+          "role": "stages_with_term",
+          "document_types": ["other"],
+          "required": true,
+          "unit": "count",
+          "keywords": ["срок"]
+        },
+        {
+          "role": "stages_total",
+          "document_types": ["other"],
+          "required": true,
+          "unit": "count",
+          "keywords": ["всего", "этап"]
+        }
+      ],
+      "formula": {
+        "expr": "stages_with_term / stages_total",
+        "expected_unit": "ratio",
+        "compare": {"op": ">=", "threshold": 0.95}
+      }
+    }
+  ]
+}
