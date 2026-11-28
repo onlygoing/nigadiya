@@ -28,10 +28,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
       - name: Run tests
-        run: python -m pytest -q
+        run: python -m pytest -q -W error::ResourceWarning
 
   frontend:
-    name: Frontend (build)
+    name: Frontend (test and build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -44,6 +44,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run test:coverage
       - run: npm run build
 
   images:
