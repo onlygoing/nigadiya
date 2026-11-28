@@ -226,6 +226,8 @@ p { margin: 0; }
 .findings-table td:nth-child(2) { background: #fbe3df; }
 .findings-table th:nth-child(3),
 .findings-table td:nth-child(3) { background: #fff4c2; }
+.findings-table th:nth-child(4),
+.findings-table td:nth-child(4) { background: #e3f2e0; }
 .findings-table td:nth-child(2) b { font-family: var(--display); font-size: 12px; font-weight: 900; }
 .source-list { display: flex; flex-direction: column; gap: 8px; }
 .source-link {
