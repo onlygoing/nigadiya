@@ -81,8 +81,8 @@ fails the check and the error names the file.
 Open [web/index.html](web/index.html) in a browser, point it at
 `http://127.0.0.1:8000`, upload files, optionally paste criteria JSON, and read
 the findings with their source quotes. It uses no CDN and stores no secrets.
-If the browser blocks the request (CORS), enable CORS in the API or serve the
-page from the same origin; see [docs/handoff.md](docs/handoff.md).
+The development server enables permissive CORS for the local demo; restrict
+origins before any public deployment. See [docs/handoff.md](docs/handoff.md).
 
 ## Criteria and formulas
 
