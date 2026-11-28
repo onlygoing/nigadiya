@@ -1,0 +1,55 @@
+{
+  "check_id": "13a186d3-2d2d-4e79-8151-4f578a8c1da5",
+  "status": "completed",
+  "mode": "demo",
+  "model_called": false,
+  "findings": [
+    {
+      "id": "F-DEMO-01",
+      "kind": "contradiction",
+      "fragment": "Срок поставки: 10 рабочих дней / Срок поставки: 10 календарных дней",
+      "what_is_wrong": "Один и тот же этап поставки описан разными сроками: в рабочих днях и в календарных днях.",
+      "why_it_matters": "Календарный срок длиннее рабочего, поэтому дата завершения этапа и обязательства сторон расходятся.",
+      "suggested_fix": "Выбрать один тип дней в договоре и техническом задании, пересчитать дату и согласовать редакцию.",
+      "sources": [
+        {
+          "file_name": "contract.txt",
+          "document_id": "contract",
+          "document_type": "contract",
+          "page": 1,
+          "quote": "Срок поставки: 10 рабочих дней",
+          "anchor": "п. 3.1",
+          "verified": true
+        },
+        {
+          "file_name": "spec.txt",
+          "document_id": "spec",
+          "document_type": "other",
+          "page": 1,
+          "quote": "Срок поставки: 10 календарных дней",
+          "anchor": "п. 2.4",
+          "verified": true
+        }
+      ],
+      "related_criterion": null,
+      "analog": null
+    }
+  ],
+  "documents": [
+    {
+      "file_name": "contract.txt",
+      "document_id": "contract",
+      "document_type": "contract",
+      "pages": 2,
+      "status": "read"
+    },
+    {
+      "file_name": "spec.txt",
+      "document_id": "spec",
+      "document_type": "other",
+      "pages": 1,
+      "status": "read"
+    }
+  ],
+  "warnings": []
+}

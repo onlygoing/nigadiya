@@ -1,0 +1,561 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, DragEvent } from "react";
+import Logo from "./Logo";
+import {
+  DEMO_SCENARIOS,
+  demoResponse,
+  findingText,
+  getCheck,
+  normalizeResponse,
+  submitCheck,
+  wait,
+} from "./checkApi";
+import type {
+  Analog,
+  CheckResponse,
+  CheckStatus,
+  DemoScenario,
+  Finding,
+  Source,
+} from "./checkApi";
+import { createReportDocx } from "./docxExport";
+
+type Section = "upload" | "status" | "findings" | "export";
+
+const SECTIONS: { id: Section; number: string; label: string; hint: string }[] = [
+  { id: "upload", number: "01", label: "Загрузка", hint: "комплект документов" },
+  { id: "status", number: "02", label: "Проверка", hint: "состояние запроса" },
+  { id: "findings", number: "03", label: "Замечания", hint: "таблица расхождений" },
+  { id: "export", number: "04", label: "Экспорт", hint: "отчёт" },
+];
+
+function demoFiles(): File[] {
+  return [
+    new File(
+      [
+        "ТЗ\n4.1 Система должна ensure совместимость.\n4.2 Этап 1 — 10 рабочих дней с даты подписания контракта.\n4.3 Приёмка по этапам.",
+      ],
+      "ТЗ.docx",
+      { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+    ),
+    new File(
+      [
+        "Контракт\n3.1 Этап 1 — 10 календарных дней с даты подписания контракта.\n3.2 Срок действия до 31.12.2026.\n3.3 Ответственность сторон.",
+      ],
+      "Контракт.docx",
+      { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+    ),
+  ];
+}
+
+function download(name: string, content: Blob | string, type = "application/octet-stream") {
+  const blob = typeof content === "string" ? new Blob([content], { type }) : content;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const STATUS_LABEL: Record<CheckStatus, string> = {
+  queued: "В очереди",
+  processing: "Проверяется",
+  completed: "Завершено",
+  failed: "Ошибка",
+};
+
+function StepMark({ state }: { state: "pending" | "done" | "idle" }) {
+  if (state === "idle") return null;
+  return (
+    <span className={`step-mark is-${state}`} aria-hidden="true">
+      {state === "pending" ? (
+        <svg viewBox="0 0 24 24" className="step-spinner">
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className="step-check">
+          <path d="M6 12.5 10.5 17 18 8" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+export default function App() {
+  const [section, setSection] = useState<Section>("upload");
+  const [files, setFiles] = useState<File[]>([]);
+  const [demoMode, setDemoMode] = useState(true);
+  const [scenario, setScenario] = useState<DemoScenario>("gis");
+  const [apiBase, setApiBase] = useState("http://127.0.0.1:8000");
+  const [status, setStatus] = useState<CheckStatus | "idle">("idle");
+  const [checkId, setCheckId] = useState<string | null>(null);
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [source, setSource] = useState<Source | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const runRef = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const activeScenario = DEMO_SCENARIOS.find((item) => item.id === scenario)!;
+  const stepOrder: CheckStatus[] = ["queued", "processing", "completed"];
+  const stepIndex = stepOrder.indexOf(status as CheckStatus);
+  const response: CheckResponse = useMemo(
+    () => ({
+      id: checkId ?? "",
+      status: status === "idle" ? "queued" : status,
+      findings,
+      error: error ?? undefined,
+    }),
+    [checkId, status, findings, error],
+  );
+
+  useEffect(() => {
+    if (!source) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSource(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [source]);
+
+  useEffect(() => {
+    if (!checkId || demoMode) return;
+    let cancelled = false;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const next = normalizeResponse(await getCheck(apiBase, checkId));
+        if (cancelled) return;
+        apply(next);
+        if (next.status === "queued" || next.status === "processing") {
+          timer = window.setTimeout(poll, 900);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setStatus("failed");
+          setError((cause as Error).message);
+        }
+      }
+    };
+    timer = window.setTimeout(poll, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // apply is stable enough for this flow
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkId, demoMode, apiBase]);
+
+  function apply(next: CheckResponse) {
+    setStatus(next.status);
+    setFindings(Array.isArray(next.findings) ? next.findings : []);
+    setError(next.error ?? null);
+    if (next.status === "completed") {
+      setNotice(
+        next.findings?.length
+          ? `Проверка завершена: замечаний ${next.findings.length}.`
+          : "Проверка завершена: замечаний нет.",
+      );
+    }
+  }
+
+  function go(id: Section) {
+    setSection(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function addFiles(list: FileList | File[]) {
+    const incoming = Array.from(list);
+    if (!incoming.length) return;
+    setFiles((prev) => {
+      const names = new Set(prev.map((file) => file.name));
+      return [...prev, ...incoming.filter((file) => !names.has(file.name))];
+    });
+    setNotice(`Добавлено файлов: ${incoming.length}.`);
+  }
+
+  function onInput(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files) addFiles(event.target.files);
+    event.target.value = "";
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
+  }
+
+  async function startCheck() {
+    const run = ++runRef.current;
+    setError(null);
+    setFindings([]);
+    setNotice("");
+    setCheckId(null);
+    setStatus("queued");
+
+    if (!demoMode) {
+      if (!files.length) {
+        setStatus("idle");
+        setError("Выберите хотя бы один файл.");
+        return;
+      }
+      try {
+        const created = await submitCheck(apiBase, files);
+        if (runRef.current !== run) return;
+        setCheckId(created.id);
+        setStatus(created.status);
+        setNotice(`Запрос создан: ${created.id}.`);
+      } catch (cause) {
+        if (runRef.current !== run) return;
+        setStatus("failed");
+        setError((cause as Error).message);
+      }
+      return;
+    }
+
+    setCheckId("demo-01");
+    await wait(600);
+    if (runRef.current !== run) return;
+    setStatus("processing");
+    await wait(1000);
+    if (runRef.current !== run) return;
+    apply(demoResponse(scenario));
+  }
+
+  function reset() {
+    runRef.current += 1;
+    setStatus("idle");
+    setCheckId(null);
+    setFindings([]);
+    setError(null);
+    setNotice("");
+  }
+
+  async function exportDocx() {
+    try {
+      const blob = await createReportDocx(response);
+      download("check-report.docx", blob);
+      setNotice("Отчёт сохранён в Word (.docx).");
+    } catch {
+      setNotice("Не удалось сформировать Word-отчёт.");
+    }
+  }
+
+  function exportText() {
+    const text = findings.length
+      ? findings.map(findingText).join("\n\n---\n\n")
+      : "Замечаний нет.";
+    download("check-report.txt", text, "text/plain;charset=utf-8");
+  }
+
+  async function copyText() {
+    const text = findings.length
+      ? findings.map(findingText).join("\n\n---\n\n")
+      : "Замечаний нет.";
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice("Текст отчёта скопирован.");
+    } catch {
+      setNotice("Не удалось скопировать: нет доступа к буферу.");
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <Logo />
+          <span>
+            <strong>Проверка комплекта</strong>
+            <small>предварительная верификация документов закупки</small>
+          </span>
+        </div>
+        <div className="topbar-actions">
+          <span className="demo-flag">ДЕМО-ДАННЫЕ</span>
+          <button className="top-button" onClick={() => go("export")}>Экспорт →</button>
+        </div>
+      </header>
+
+      <div className="layout">
+        <aside className="sidebar">
+          <p className="eyebrow">Разделы</p>
+          <nav className="side-nav">
+            {SECTIONS.map((item) => (
+              <button
+                key={item.id}
+                className={`side-link ${section === item.id ? "is-active" : ""}`}
+                onClick={() => go(item.id)}
+              >
+                <span>{item.number}</span>
+                <span><b>{item.label}</b><small>{item.hint}</small></span>
+              </button>
+            ))}
+          </nav>
+          <div className="side-card">
+            <p className="eyebrow">Демо-сценарий</p>
+            <strong>{activeScenario.label}</strong>
+            <p className="muted">{activeScenario.hint}</p>
+            <p className="muted">Первый сценарий команды — закупка на создание ГИС.</p>
+          </div>
+        </aside>
+
+        <main className="content">
+          <section id="upload" className="block">
+            <p className="eyebrow">Результат 01</p>
+            <h1>Загрузка комплекта</h1>
+            <p className="lead">
+              Загрузите проект контракта, ТЗ, спецификацию и приложения одним пакетом.
+              Интерфейс показывает учебный ответ без вызова модели.
+            </p>
+
+            <div className="mode-row">
+              <label className="check-line">
+                <input
+                  type="checkbox"
+                  checked={demoMode}
+                  onChange={(event) => {
+                    setDemoMode(event.target.checked);
+                    reset();
+                  }}
+                />
+                Использовать демоответ
+              </label>
+              {demoMode ? (
+                <label className="select-line">
+                  Сценарий
+                  <select
+                    value={scenario}
+                    onChange={(event) => {
+                      setScenario(event.target.value as DemoScenario);
+                      reset();
+                    }}
+                  >
+                    {DEMO_SCENARIOS.map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="input-line">
+                  Адрес сервера
+                  <input value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
+                </label>
+              )}
+            </div>
+
+            <div
+              className={`dropzone ${dragging ? "is-dragging" : ""}`}
+              onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+            >
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                accept=".pdf,.doc,.docx,.txt,.md,.csv"
+                onChange={onInput}
+                hidden
+              />
+              <button className="drop-button" onClick={() => fileInput.current?.click()}>
+                Выбрать файлы
+              </button>
+              <span>или перетащите сюда · PDF, DOCX, TXT, MD, CSV</span>
+              <button className="link-button" onClick={() => addFiles(demoFiles())}>
+                Подставить демо-комплект
+              </button>
+            </div>
+
+            {files.length > 0 && (
+              <div className="file-list">
+                {files.map((file, index) => (
+                  <div className="file-row" key={`${file.name}-${index}`}>
+                    <span className="file-index">{String(index + 1).padStart(2, "0")}</span>
+                    <span>{file.name}</span>
+                    <span className="muted">{Math.max(1, Math.ceil(file.size / 1024))} КБ</span>
+                    <button
+                      className="icon-button"
+                      aria-label={`Удалить ${file.name}`}
+                      onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="action-row">
+              <button className="primary-button" onClick={startCheck} disabled={status === "queued" || status === "processing"}>
+                Проверить комплект
+              </button>
+              <button className="ghost-button" onClick={reset} disabled={status === "idle"}>
+                Сбросить
+              </button>
+              {notice && <span className="notice">{notice}</span>}
+            </div>
+          </section>
+
+          <section id="status" className="block">
+            <p className="eyebrow">Результат 02</p>
+            <h2>Состояние проверки</h2>
+            <div className="steps">
+              {stepOrder.map((step, index) => {
+                const done =
+                  status === "completed"
+                    ? true
+                    : status === "failed"
+                      ? index < 2
+                      : index < stepIndex;
+                const pending =
+                  (status === "queued" || status === "processing") && index === stepIndex;
+                return (
+                  <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <b>{STATUS_LABEL[step]}</b>
+                    <StepMark state={pending ? "pending" : done ? "done" : "idle"} />
+                  </div>
+                );
+              })}
+            </div>
+            <div className={`status-panel status-${status}`}>
+              <span className="status-dot" />
+              <div>
+                <strong>{status === "idle" ? "Проверка не запускалась" : STATUS_LABEL[status as CheckStatus]}</strong>
+                <p className="muted">
+                  {status === "idle" && "Выберите файлы или демо-сценарий и нажмите «Проверить комплект»."}
+                  {status === "queued" && "Запрос принят, ожидает обработки."}
+                  {status === "processing" && "ИИ сопоставляет условия комплекта."}
+                  {status === "completed" && "Отчёт готов, откройте таблицу замечаний."}
+                  {status === "failed" && "Проверка прервана, причина указана ниже."}
+                </p>
+                {checkId && <p className="mono">id: {checkId}</p>}
+              </div>
+            </div>
+            {error && (
+              <div className="error-box" role="alert">
+                <b>Ошибка проверки</b>
+                <p>{error}</p>
+              </div>
+            )}
+          </section>
+
+          <section id="findings" className="block">
+            <p className="eyebrow">Результат 03</p>
+            <h2>Замечания</h2>
+            <p className="lead">
+              «Пункт или фрагмент» содержит все источники замечания. Ассистент не выносит
+              вердикт по заявке и не выбирает «наиболее вероятное» значение.
+            </p>
+
+            {status === "completed" && findings.length === 0 ? (
+              <div className="empty-box">
+                <b>Проверка завершилась без замечаний</b>
+                <p className="muted">Массив findings пуст — это корректный результат.</p>
+              </div>
+            ) : status === "completed" ? (
+              <div className="table-wrap">
+                <table className="findings-table">
+                  <thead>
+                    <tr>
+                      <th>Пункт или фрагмент</th>
+                      <th>Что не так</th>
+                      <th>Почему это ошибка</th>
+                      <th>Предложение по исправлению</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {findings.map((finding, index) => (
+                      <tr key={`${finding.issue}-${index}`}>
+                        <td>
+                          {finding.sources.length ? (
+                            <div className="source-list">
+                              {finding.sources.map((item, sourceIndex) => (
+                                <button
+                                  key={`${item.file}-${sourceIndex}`}
+                                  className="source-link"
+                                  onClick={() => setSource(item)}
+                                >
+                                  <b>{item.file}</b>
+                                  <span>{item.location}</span>
+                                  <em>«{item.quote}»</em>
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td><b>{finding.issue}</b></td>
+                        <td>{finding.reason}</td>
+                        <td>
+                          <p>{finding.suggestion}</p>
+                          {finding.analogs.map((analog, analogIndex) => (
+                            <AnalogLine key={analogIndex} analog={analog} />
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="empty-box">
+                <b>Таблица появится после завершения проверки</b>
+                <p className="muted">Сначала загрузите комплект и запустите проверку.</p>
+              </div>
+            )}
+          </section>
+
+          <section id="export" className="block">
+            <p className="eyebrow">Результат 04</p>
+            <h2>Экспорт отчёта</h2>
+            <p className="lead">Отчёт сохраняет статус, замечания, цитаты и analog-связи в Word.</p>
+            <div className="action-row">
+              <button className="primary-button" onClick={exportDocx}>Скачать Word (.docx)</button>
+              <button className="ghost-button" onClick={exportText}>Скачать текст</button>
+              <button className="ghost-button" onClick={copyText}>Копировать</button>
+              <button className="ghost-button" onClick={() => window.print()}>Печать</button>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      {source && (
+        <div className="drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSource(null); }}>
+          <aside className="drawer" role="dialog" aria-modal="true" aria-label="Просмотр цитаты">
+            <div className="drawer-head">
+              <div>
+                <p className="eyebrow">Просмотр цитаты</p>
+                <h3>{source.file}</h3>
+              </div>
+              <button className="icon-button" onClick={() => setSource(null)} aria-label="Закрыть">×</button>
+            </div>
+            <dl className="drawer-meta">
+              <div><dt>Файл</dt><dd>{source.file}</dd></div>
+              <div><dt>Пункт или страница</dt><dd>{source.location}</dd></div>
+            </dl>
+            <blockquote>{source.quote}</blockquote>
+            <p className="muted">Цитата проверяется бэкендом по тексту названного файла.</p>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AnalogLine({ analog }: { analog: Analog }) {
+  return (
+    <div className="analog">
+      <span className="analog-label">Аналог</span>
+      <strong>{analog.title}</strong>
+      <p>{analog.explanation}</p>
+      {analog.basis && <p className="muted">{analog.basis}</p>}
+      {analog.url && <a href={analog.url} target="_blank" rel="noreferrer">Открыть случай</a>}
+    </div>
+  );
+}

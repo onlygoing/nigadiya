@@ -1,0 +1,32 @@
+name: nigadiya
+
+services:
+  backend:
+    build: ./backend
+    image: nigadiya-backend:local
+    ports:
+      - "8000:8000"
+    environment:
+      PRECHECK_MODEL_API_KEY: ${PRECHECK_MODEL_API_KEY:-}
+      PRECHECK_MODEL_BASE_URL: ${PRECHECK_MODEL_BASE_URL:-https://api.openai.com/v1}
+      PRECHECK_MODEL_NAME: ${PRECHECK_MODEL_NAME:-gpt-4o-mini}
+      PRECHECK_DB_PATH: /app/data/precheck.sqlite3
+    volumes:
+      - backend-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    image: nigadiya-frontend:local
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend-data:
