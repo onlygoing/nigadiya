@@ -1,48 +1,178 @@
 # nigadiya
 
-DevOps-ветка: бэкенд и фронтенд собраны вместе, CI/CD настроен в GitHub Actions.
+Сервис предварительной проверки комплекта документов закупки. Он извлекает
+факты из файлов, привязывает каждый факт к документу, странице и дословному
+фрагменту, сопоставляет их с критериями и показывает таблицу замечаний.
+Решение по заявке сервис **не принимает** — оно остаётся за специалистом.
 
-## Структура
+[TOC]
 
-- `backend/` — FastAPI-сервис (исходник: ветка `feature/web-backend`).
-- `frontend/` — React/Vite-интерфейс (исходник: ветка `frontend/zakupka-check`).
-- `.github/workflows/ci.yml` — тесты бэкенда, сборка фронтенда, проверка сборки Docker-образов.
-- `.github/workflows/cd.yml` — публикация образов в GitHub Container Registry (GHCR).
-- `docker-compose.yml` — локальный запуск обоих сервисов.
+## Что есть в репозитории
 
-## Локальный запуск
+| Слой | Что делает | Где лежит |
+| --- | --- | --- |
+| Бэкенд | FastAPI, чтение DOCX/XLSX/PDF/TXT/MD, извлечение фактов, проверка цитат, SQLite | `backend/app/` |
+| Критерии | Правила и формулы как данные, а не код | `backend/data/examples/*.json` |
+| Фронтенд | React 18 + Vite + TypeScript, таблица замечаний и экспорт в DOCX/TXT | `frontend/src/` |
+| Конвертер | Перевод пакета документов в текст с метками файлов и страниц для LLM | `backend/app/convert.py` |
+| CI/CD | Тесты, сборка образов, публикация в GHCR | `.github/workflows/` |
+| Локальный запуск | Docker Compose: API на `:8000`, сайт на `:8080` | `docker-compose.yml` |
+
+В репозитории только синтетические примеры. Реальных закупок, персональных
+данных, ссылок ЕИС и ключей API нет.
+
+## Быстрый старт
 
 ```bash
 cp .env.example .env   # ключ можно оставить пустым — будет демо-режим
 docker compose up --build
 ```
 
-- Фронтенд: http://localhost:8080
-- Бэкенд: http://localhost:8000/health
+* Сайт: http://localhost:8080
+* Проверка живости API: http://localhost:8000/health
+* Интерактивная документация API: http://localhost:8000/docs
 
-Адрес бэкенда в интерфейсе по умолчанию `http://127.0.0.1:8000`; его можно изменить в поле API Base на странице.
+Адрес API в интерфейсе можно менять в поле **Адрес сервера**; по умолчанию
+указан `http://127.0.0.1:8000`. Публикацию порта `8000` можно убрать из Compose,
+если фронтенд проксирует `/api` в бэкенд.
 
-## Разработка без Docker
+### Без Docker
 
 ```bash
 cd backend
-python -m venv .venv && . .venv/bin/activate
+python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m pytest -q
 uvicorn app.main:app --reload
+```
 
+```bash
 cd ../frontend
 npm ci
-npm run build
+npm run build     # tsc -b && vite build
 npm run dev
 ```
 
+## Как работает проверка
+
+1. Пакет файлов читается в документы с устойчивыми `document_id` и номерами
+   страниц. Поддерживаются `.txt`, `.md`, `.docx`, `.xlsx`, `.pdf`.
+2. Критерии загружаются из JSON. Правила и формулы — данные: чтобы изменить
+   проверку, правят JSON, а не код.
+3. Из текста извлекаются кандидаты-факты. Факт без источника
+   (`document`, `page`, `fragment`) не считается подтверждением.
+4. Цитаты сверяются с загруженным текстом до выдачи результата. Не найденные
+   цитаты отбрасываются; противоречия сохраняют обе стороны.
+5. Результат сохраняется в SQLite (`PRECHECK_DB_PATH`) и доступен после
+   перезапуска процесса.
+
+Статусы `confirmed`, `partial`, `missing`, `conflict` и `rule_result` описывают
+состояние доказательной базы. `completed` и `failed` — состояние технического
+запроса. Ни одно из этих значений не является вердиктом по закупке.
+
+## HTTP API
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| `GET` | `/health` | `{"status":"ok"}` |
+| `POST` | `/api/checks` | Создать проверку: `files` (повторяется), необязательный `criteria` |
+| `GET` | `/api/checks/{check_id}` | Полный результат проверки |
+| `GET` | `/api/checks/{check_id}/table` | Таблица замечаний для специалиста |
+| `GET` | `/api/checks/{check_id}/documents/{document_id}` | Страницы документа; `?quote=...` ищет цитату |
+| `POST` | `/check` | Старый контракт: критерии + файлы → JSON |
+| `POST` | `/export` | Старый контракт: критерии + файлы → Markdown |
+
+Пример:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/checks \
+  -F "files=@backend/data/examples/TERM-DEMO-01/contract.txt" \
+  -F "files=@backend/data/examples/TERM-DEMO-01/spec.txt"
+```
+
+Полный контракт полей, statuses и error-кейсов — в
+[backend/docs/api.md](backend/docs/api.md).
+
+## Конвертер для LLM
+
+`backend/app/convert.py` превращает комплект файлов в текст, который можно
+скопировать в промпт: у каждого файла сохраняются имя, `document_id`, тип и
+точные страницы. Слово «точные» важно: текст не пересказывается, поэтому
+цитаты из ответа модели можно сверить с исходником.
+
+```bash
+cd backend
+
+# Текст с метками === FILE / === ID / === TYPE / === PAGE
+python -m app.convert data/examples/TERM-DEMO-01/contract.txt \
+  data/examples/TERM-DEMO-01/spec.txt
+
+# Структурированный вариант с массивом pages
+python -m app.convert --format json -o ../kit.json \
+  data/examples/DEMO-SET-01/contract.txt
+
+# Целая папка (файлы вне поддерживаемых форматов вызовут ошибку)
+python -m app.convert data/examples/DEMO-SET-01
+```
+
+Программный API: `convert_files(paths)` возвращает `ConversionResult` со
+свойствами `.text` и `.to_dict()`. Повторяющиеся имена файлов получают
+стабильные suffix-идентификаторы (`contract-txt-2`).
+
+## Переменные окружения
+
+| Переменная | Назначение |
+| --- | --- |
+| `PRECHECK_MODEL_API_KEY` | Ключ глобальной модели; пусто = демо-режим |
+| `PRECHECK_MODEL_BASE_URL` | Базовый OpenAI-совместимый URL |
+| `PRECHECK_MODEL_NAME` | Имя модели |
+| `PRECHECK_DB_PATH` | Путь к SQLite (по умолчанию `data/precheck.sqlite3`) |
+
+Шаблон — [.env.example](.env.example). Файлы `.env` и `.env.*` игнорируются
+git; ключи в репозиторий не коммитятся. Без ключа ответ помечен
+`mode: "demo"`, `model_called: false`.
+
 ## CI/CD
 
-CI запускается на push в `main`/`devops`, на любом pull request и вручную (`workflow_dispatch`).
-CD публикует образы в GHCR на push в `main`/`devops`, по тегу `v*` и вручную.
+* **CI** (`.github/workflows/ci.yml`): `pytest` на Python 3.12, `npm ci` +
+  `npm run build` на Node 20, сборка обоих Docker-образов. Запускается на push
+  в `main`/`devops`, на любом pull request и вручную.
+* **CD** (`.github/workflows/cd.yml`): публикация образов в GHCR на push в
+  `main`/`devops`, по тегу `v*` и вручную. Права даёт встроенный
+  `GITHUB_TOKEN` с `packages: write`; дополнительных секретов не нужно.
+* Образы: `ghcr.io/<владелец>/nigadiya-backend` и
+  `ghcr.io/<владелец>/nigadiya-frontend`.
 
-Образы: `ghcr.io/<владелец>/nigadiya-backend` и `ghcr.io/<владелец>/nigadiya-frontend`.
-Права на публикацию — `GITHUB_TOKEN` с `packages: write`, дополнительные секреты не нужны.
+## Проверенное состояние
 
-Переменные окружения бэкенда описаны в `.env.example`; значения в репозиторий не коммитятся.
+Проверки запускались локально 28 ноября 2026 года:
+
+* `python -m pytest -q` в `backend/` — **62 passed** (Python 3.14.9).
+* `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
+* `python -m app.convert` на синтетических примерах — текст и JSON корректны.
+* `docker compose config` и сборка образов — успешно; `/health` и главная
+  страница отвечали `200`.
+
+Есть одно предупреждение pytest: `starlette.testclient` рекомендует
+`httpx2` вместо связки `httpx` + `TestClient`. На результаты тестов оно не
+влияет.
+
+## Ограничения
+
+* Демо-режим не вызывает модель; режим с ключом требует доступного
+  OpenAI-совместимого эндпоинта.
+* CORS в dev-режиме разрешает любые origins; перед публичным развёртыванием
+  список надо сузить.
+* Авторизации в API нет. Сервис предназначен для локального/внутреннего
+  использования.
+* Реестр нормативных ссылок (`backend/data/normative-registry.json`) пуст:
+  неподтверждённые ссылки удаляются, причина попадает в `warnings`.
+
+## Документация
+
+* [Контракт API](backend/docs/api.md)
+* [Схема критериев](backend/docs/criteria-schema.md)
+* [Передача проекта владельцу](backend/docs/handoff.md)
+* [План проверки](backend/docs/test-plan.md)
+* [Спецификация маршрутизации моделей](docs/superpowers/specs/2026-11-28-model-routing-and-spellcheck-design.md)
+* [План реализации Phase 1](docs/superpowers/plans/2026-11-28-model-routing-phase1.md)
