@@ -96,7 +96,7 @@ def test_check_result_reports_empty_user_prompt() -> None:
 - [ ] **Step 5: прогнать тесты бэкенда**
 
 Run: `cd backend && .venv/bin/python -m pytest -q -W error::ResourceWarning`
-Expected: `135 passed`
+Expected: `136 passed`
 
 - [ ] **Step 6: закоммитить**
 
@@ -206,7 +206,7 @@ git commit -m "docs: describe empty user prompt role"
 - [ ] **Step 1: backend**
 
 Run: `cd backend && .venv/bin/python -m pytest -q -W error::ResourceWarning`
-Expected: `135 passed`
+Expected: `136 passed`
 
 - [ ] **Step 2: frontend**
 
