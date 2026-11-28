@@ -90,8 +90,9 @@ npm run dev
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| `GET` | `/health` | `{"status":"ok"}` |
-| `POST` | `/api/checks` | Создать проверку: `files` (повторяется), необязательный `criteria` |
+| `GET` | `/health`, `/api/health` | `{"status":"ok"}` |
+| `GET` | `/api/models/status` | Доступность локальной и глобальной моделей |
+| `POST` | `/api/checks` | Создать проверку: `files` (повторяется), `criteria`, переопределения моделей |
 | `GET` | `/api/checks/{check_id}` | Полный результат проверки |
 | `GET` | `/api/checks/{check_id}/table` | Таблица замечаний для специалиста |
 | `GET` | `/api/checks/{check_id}/documents/{document_id}` | Страницы документа; `?quote=...` ищет цитату |
@@ -101,10 +102,15 @@ npm run dev
 Пример:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/api/checks \
+curl -s -X POST http://127.0.0.1:8080/api/checks \
   -F "files=@backend/data/examples/TERM-DEMO-01/contract.txt" \
-  -F "files=@backend/data/examples/TERM-DEMO-01/spec.txt"
+  -F "files=@backend/data/examples/TERM-DEMO-01/spec.txt" \
+  -F "mode=hybrid" -F "privacy_level=balanced"
 ```
+
+Поля переопределений: `mode`, `privacy_level`, `local_base_url`, `local_model`,
+`global_api_key`, `global_base_url`, `global_model`. Ключ из запроса не
+сохраняется на диске.
 
 Полный контракт полей, statuses и error-кейсов — в
 [backend/docs/api.md](backend/docs/api.md).
@@ -169,11 +175,15 @@ git; ключи в репозиторий не коммитятся. Если н
 
 Проверки запускались локально 28 ноября 2026 года:
 
-* `python -m pytest -q` в `backend/` — **62 passed** (Python 3.14.9).
+* `python -m pytest -q` в `backend/` — **76 passed** (Python 3.14.9).
 * `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
 * `python -m app.convert` на синтетических примерах — текст и JSON корректны.
-* `docker compose config` и сборка образов — успешно; `/health` и главная
-  страница отвечали `200`.
+* `docker compose config -q`, `bash -n start.sh` и сборка образов — успешно.
+* Свежий Compose: главная страница `200`, `/api/health` →
+  `{"status":"ok"}`, `/api/models/status` → JSON с булевыми полями.
+* `POST /api/checks` через прокси `/api` с `mode=global` и
+  `privacy_level=strict`: `status=completed`, `mode=demo`, `model_called=false`,
+  `models=[]`, предупреждение о недоступных моделях.
 
 Есть одно предупреждение pytest: `starlette.testclient` рекомендует
 `httpx2` вместо связки `httpx` + `TestClient`. На результаты тестов оно не
