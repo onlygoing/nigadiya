@@ -83,3 +83,26 @@ def test_check_result_reports_selected_prompt() -> None:
         assert prompt["asset_id"] == "editor"
         assert "Редактор" in prompt["label"]
         assert prompt_assets.MANDATORY_RULES.strip() in prompt["system_prompt"]
+
+
+def test_check_result_reports_edited_prompt() -> None:
+    with _client() as client:
+        created = client.post(
+            "/api/checks",
+            data={
+                "prompt_asset_id": "editor",
+                "system_prompt": "Проверь только сроки.",
+            },
+            files=[
+                _upload("contract.txt", "=== PAGE 1 ===\nСрок: 30 дней."),
+            ],
+        )
+        assert created.status_code == 200
+        check_id = created.json()["check_id"]
+
+        result = client.get(f"/api/checks/{check_id}")
+        assert result.status_code == 200
+        prompt = result.json()["prompt"]
+        assert prompt["asset_id"] == "custom"
+        assert "Проверь только сроки." in prompt["system_prompt"]
+        assert prompt_assets.MANDATORY_RULES.strip() in prompt["system_prompt"]

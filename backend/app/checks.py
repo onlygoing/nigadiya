@@ -63,6 +63,10 @@ def _result(
         "gaps": [],
         "reference": None,
         "example_comparison": None,
+        "criteria_set_id": None,
+        "prompt": None,
+        "models": [],
+        "privacy": None,
         "disclaimer": DISCLAIMER,
         "error": error,
     }

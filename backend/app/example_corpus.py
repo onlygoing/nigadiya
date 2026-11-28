@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import tempfile
 import zipfile
+from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -119,6 +120,11 @@ def compare_with_examples(
     discrepancies: list[dict[str, Any]] = []
 
     for criterion in criteria.criteria:
+        # Example file names do not follow the uploaded-package naming rules,
+        # so their inferred document_type must not filter out facts.
+        example_criterion = deepcopy(criterion)
+        for item in example_criterion.evidence:
+            item["document_types"] = []
         for evidence in criterion.evidence:
             role = evidence["role"]
             uploaded_facts = extract_facts(criterion, uploaded).get(role, [])
@@ -165,7 +171,7 @@ def compare_with_examples(
                 )
 
             for example in sample_examples:
-                example_facts = extract_facts(criterion, [example]).get(role, [])
+                example_facts = extract_facts(example_criterion, [example]).get(role, [])
                 example_values = _values(example_facts)
                 example_info = {
                     "document_id": example.document_id,
@@ -175,7 +181,8 @@ def compare_with_examples(
                         "missing"
                         if not example_values
                         else "match"
-                        if set(example_values) == set(values)
+                        if {round(value, 6) for value in example_values}
+                        == {round(value, 6) for value in values}
                         else "different"
                     ),
                 }
@@ -195,6 +202,22 @@ def compare_with_examples(
                                 [_fact_dict(f, "uploaded") for f in uploaded_facts[:4]]
                                 + [_fact_dict(f, "example") for f in example_facts[:4]]
                             ),
+                        }
+                    )
+                elif values and not example_values:
+                    discrepancies.append(
+                        {
+                            "kind": "different_from_example",
+                            "criterion_id": criterion.id,
+                            "title": criterion.title,
+                            "role": role,
+                            "detail": (
+                                f"В примере {example.document_id} нет подтверждения "
+                                f"роли {role}, хотя в загруженных документах оно есть."
+                            ),
+                            "sources": [
+                                _fact_dict(f, "uploaded") for f in uploaded_facts[:4]
+                            ],
                         }
                     )
 

@@ -97,6 +97,55 @@ def test_missing_fact_is_not_guessed(tmp_path, monkeypatch):
     assert "missing_in_uploaded_package" in kinds
 
 
+def test_all_discrepancy_kinds_are_collected(tmp_path, monkeypatch):
+    archive = tmp_path / "examples.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.writestr("a.txt", "Сумма 2000000 руб.")
+        handle.writestr("b.txt", "Сумма 3000000 руб.")
+    monkeypatch.setattr(example_corpus, "EXAMPLE_ZIP", archive)
+
+    criteria = parse_criteria(
+        {
+            "criteria_set_id": "example-test",
+            "version": "1.0",
+            "case": "procurement-precheck",
+            "units": ["RUB", "day"],
+            "criteria": [
+                {
+                    "id": "C-01",
+                    "title": "Сумма",
+                    "unit": "RUB",
+                    "evidence": [
+                        {"role": "amount", "document_types": ["contract"]}
+                    ],
+                },
+                {
+                    "id": "C-02",
+                    "title": "Срок",
+                    "unit": "day",
+                    "evidence": [
+                        {"role": "term", "document_types": ["protocol"]}
+                    ],
+                },
+            ],
+        }
+    )
+    uploaded = [
+        Document("contract-1", "contract", ["Сумма 1000000 руб."]),
+        Document("contract-2", "contract", ["Сумма 1200000 руб."]),
+        Document("protocol-1", "protocol", ["Предмет: поставка."]),
+    ]
+    report = example_corpus.compare_with_examples(uploaded, criteria)
+
+    kinds = {item["kind"] for item in report["discrepancies"]}
+    assert kinds == {
+        "conflict_between_uploaded_documents",
+        "missing_in_uploaded_package",
+        "different_from_example",
+    }
+    assert report["examples_count"] == 2
+
+
 def test_check_result_contains_example_comparison(tmp_path, monkeypatch):
     monkeypatch.setenv("PRECHECK_MODEL_MODE", "global")
     monkeypatch.delenv("PRECHECK_MODEL_API_KEY", raising=False)

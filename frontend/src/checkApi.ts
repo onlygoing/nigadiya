@@ -12,6 +12,7 @@ export interface ModelOptions {
   localModel?: string;
   promptAssetId?: string;
   systemPrompt?: string;
+  criteriaFile?: File;
 }
 
 export interface PromptAsset {
@@ -134,10 +135,21 @@ export interface ExampleDiscrepancy {
   sources: ExampleFact[];
 }
 
+export interface ExampleObservation {
+  criterion_id: string;
+  title: string;
+  role: string;
+  unit: string;
+  uploaded_values: number[];
+  status: string;
+  examples: { document_id: string; values: number[]; status: string }[];
+}
+
 export interface ExampleComparison {
   status: string;
-  archive: string;
-  examples_count: number;
+  archive?: string;
+  examples_count?: number;
+  observations?: ExampleObservation[];
   discrepancies: ExampleDiscrepancy[];
   disclaimer: string;
 }
@@ -295,6 +307,7 @@ export async function submitCheck(
   files.forEach((file) => form.append("files", file, file.name));
   form.append("mode", options.mode);
   form.append("privacy_level", options.privacyLevel);
+  if (options.criteriaFile) form.append("criteria", options.criteriaFile, options.criteriaFile.name);
   if (options.globalApiKey) form.append("global_api_key", options.globalApiKey);
   if (options.globalBaseUrl) form.append("global_base_url", options.globalBaseUrl);
   if (options.globalModel) form.append("global_model", options.globalModel);

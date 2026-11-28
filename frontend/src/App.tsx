@@ -57,6 +57,19 @@ const SPELLING_KIND_LABEL: Record<string, string> = {
   fio_position: "ФИО и должность",
 };
 
+const EXAMPLE_STATUS_LABEL: Record<string, string> = {
+  checked: "проверено",
+  conflict: "есть расхождения",
+  no_criteria: "критерии не заданы",
+  empty: "документы не загружены",
+};
+
+const EXAMPLE_KIND_LABEL: Record<string, string> = {
+  missing_in_uploaded_package: "Нет в загруженном комплекте",
+  conflict_between_uploaded_documents: "Расхождение внутри комплекта",
+  different_from_example: "Отличается от примера",
+};
+
 function demoFiles(): File[] {
   return [
     new File(
@@ -115,6 +128,7 @@ function StepMark({ state }: { state: "pending" | "done" | "idle" }) {
 export default function App() {
   const [section, setSection] = useState<Section>("upload");
   const [files, setFiles] = useState<File[]>([]);
+  const [criteriaFile, setCriteriaFile] = useState<File | null>(null);
   const [demoMode, setDemoMode] = useState(true);
   const [scenario, setScenario] = useState<DemoScenario>("gis");
   const [apiBase, setApiBase] = useState("/api");
@@ -145,10 +159,12 @@ export default function App() {
   const [promptAssets, setPromptAssets] = useState<PromptAsset[]>([]);
   const [promptAssetId, setPromptAssetId] = useState("procurement-officer");
   const [systemPrompt, setSystemPrompt] = useState("");
+  const [promptEdited, setPromptEdited] = useState(false);
   const [promptNotice, setPromptNotice] = useState("");
   const [dragging, setDragging] = useState(false);
   const runRef = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const criteriaInput = useRef<HTMLInputElement>(null);
 
   const activeScenario = DEMO_SCENARIOS.find((item) => item.id === scenario)!;
   const stepOrder: CheckStatus[] = ["queued", "processing", "completed"];
@@ -191,6 +207,7 @@ export default function App() {
           next.find((asset) => asset.id === "procurement-officer") ?? next[0];
         setPromptAssetId(selected?.id ?? "");
         setSystemPrompt(selected?.system_prompt ?? "");
+        setPromptEdited(false);
         setPromptNotice(
           next.length ? `Доступно ролей: ${next.length}.` : "Пресеты не найдены.",
         );
@@ -294,7 +311,8 @@ export default function App() {
           globalBaseUrl,
           globalModel,
           promptAssetId: promptAssetId || undefined,
-          systemPrompt: systemPrompt || undefined,
+          systemPrompt: promptEdited ? systemPrompt : undefined,
+          criteriaFile: criteriaFile ?? undefined,
         });
         if (runRef.current !== run) return;
         setCheckId(created.id);
@@ -393,7 +411,7 @@ export default function App() {
           </span>
         </div>
         <div className="topbar-actions">
-          <span className="demo-flag">ДЕМО-ДАННЫЕ</span>
+          <span className="demo-flag">{demoMode ? "ДЕМО-ДАННЫЕ" : "РЕАЛЬНАЯ ПРОВЕРКА"}</span>
           <button className="top-button" onClick={() => go("export")}>Экспорт →</button>
         </div>
       </header>
@@ -433,7 +451,9 @@ export default function App() {
             <h1>Загрузка комплекта</h1>
             <p className="lead">
               Загрузите проект контракта, ТЗ, спецификацию и приложения одним пакетом.
-              Интерфейс показывает учебный ответ без вызова модели.
+              {demoMode
+                ? " Интерфейс показывает учебный ответ без вызова модели."
+                : " Проверка выполняется бэкендом с выбранной моделью."}
             </p>
 
             <div className="mode-row">
@@ -557,17 +577,35 @@ export default function App() {
                 ref={fileInput}
                 type="file"
                 multiple
-                accept=".pdf,.doc,.docx,.txt,.md,.csv"
+                accept=".pdf,.docx,.xlsx,.txt,.md,.html,.htm,.xml"
                 onChange={onInput}
                 hidden
               />
               <button className="drop-button" onClick={() => fileInput.current?.click()}>
                 Выбрать файлы
               </button>
-              <span>или перетащите сюда · PDF, DOCX, TXT, MD, CSV</span>
+              <span>или перетащите сюда · PDF, DOCX, XLSX, TXT, MD, HTML, XML</span>
               <button className="link-button" onClick={() => addFiles(demoFiles())}>
                 Подставить демо-комплект
               </button>
+            </div>
+
+            <div className="input-line">
+              Набор критериев для сверки с примерами (JSON)
+              <input
+                ref={criteriaInput}
+                type="file"
+                accept=".json,application/json"
+                onChange={(event) => {
+                  setCriteriaFile(event.target.files?.[0] ?? null);
+                  event.target.value = "";
+                }}
+              />
+              {criteriaFile && (
+                <button className="link-button" onClick={() => setCriteriaFile(null)}>
+                  Убрать: {criteriaFile.name}
+                </button>
+              )}
             </div>
 
             {files.length > 0 && (
@@ -596,7 +634,7 @@ export default function App() {
               <button className="ghost-button" onClick={reset} disabled={status === "idle"}>
                 Сбросить
               </button>
-              {notice && <span className="notice">{notice}</span>}
+              {notice && <span className="notice" aria-live="polite">{notice}</span>}
             </div>
           </section>
 
@@ -721,9 +759,20 @@ export default function App() {
             {status === "completed" && exampleComparison ? (
               <>
                 <p className="muted">
-                  Примеров: {exampleComparison.examples_count}. Статус: {exampleComparison.status}.
+                  Примеров: {exampleComparison.examples_count ?? "—"}. Статус:{" "}
+                  {EXAMPLE_STATUS_LABEL[exampleComparison.status] ?? exampleComparison.status}.
                 </p>
-                {exampleComparison.discrepancies.length ? (
+                {exampleComparison.status === "no_criteria" ||
+                exampleComparison.status === "empty" ? (
+                  <div className="empty-box">
+                    <b>Сверка не выполнена</b>
+                    <p className="muted">
+                      {exampleComparison.status === "no_criteria"
+                        ? "Загрузите набор критериев JSON, чтобы включить сверку с примерами."
+                        : "Загрузите документы и критерии, затем запустите проверку."}
+                    </p>
+                  </div>
+                ) : exampleComparison.discrepancies.length ? (
                   <div className="table-wrap">
                     <table className="findings-table">
                       <thead>
@@ -739,14 +788,22 @@ export default function App() {
                           <tr key={`${item.criterion_id}-${item.role}-${index}`}>
                             <td><b>{item.criterion_id}</b><br />{item.title}</td>
                             <td>{item.role}</td>
-                            <td>{item.detail}</td>
+                            <td>
+                              <b>{EXAMPLE_KIND_LABEL[item.kind] ?? item.kind}</b>
+                              <p>{item.detail}</p>
+                            </td>
                             <td>
                               {item.sources.length ? (
                                 <div className="source-list">
                                   {item.sources.map((fact, sourceIndex) => (
                                     <div key={`${fact.source.document_id}-${sourceIndex}`}>
-                                      <b>{fact.source.document_id}</b>
-                                      <span>стр. {fact.source.page} · {fact.unit}</span>
+                                      <b>
+                                        {fact.origin === "example"
+                                          ? "Пример"
+                                          : "Загруженный документ"}
+                                        : {fact.source.document_id}
+                                      </b>
+                                      <span>стр. {fact.source.page} · {fact.value} {fact.unit}</span>
                                       <em>«{fact.source.fragment}»</em>
                                     </div>
                                   ))}
@@ -763,9 +820,9 @@ export default function App() {
                 ) : (
                   <div className="empty-box">
                     <b>Расхождений с примерами нет</b>
-                    <p className="muted">{exampleComparison.disclaimer}</p>
                   </div>
                 )}
+                <p className="muted" role="note">{exampleComparison.disclaimer}</p>
               </>
             ) : (
               <div className="empty-box">
@@ -795,7 +852,7 @@ export default function App() {
                 Метрики: 140 писем × 3 прогона
               </button>
             </div>
-            {spellingNotice && <p className="notice">{spellingNotice}</p>}
+            {spellingNotice && <p className="notice" aria-live="polite">{spellingNotice}</p>}
             {spellingIssues.length > 0 && (
               <div className="table-wrap spelling-table-wrap">
                 <table className="spelling-table">
@@ -850,6 +907,7 @@ export default function App() {
                     setPromptAssetId(nextId);
                     const asset = promptAssets.find((item) => item.id === nextId);
                     setSystemPrompt(asset?.system_prompt ?? "");
+                    setPromptEdited(false);
                     setPromptNotice(
                       asset ? `Подставлен пресет: ${asset.label}.` : "Пресет не найден.",
                     );
@@ -864,7 +922,10 @@ export default function App() {
                 Системный промпт
                 <textarea
                   value={systemPrompt}
-                  onChange={(event) => setSystemPrompt(event.target.value)}
+                  onChange={(event) => {
+                    setSystemPrompt(event.target.value);
+                    setPromptEdited(true);
+                  }}
                   rows={12}
                   aria-label="Системный промпт"
                 />
@@ -878,6 +939,7 @@ export default function App() {
                       promptAssets[0];
                     setPromptAssetId(asset?.id ?? "");
                     setSystemPrompt(asset?.system_prompt ?? "");
+                    setPromptEdited(false);
                     setPromptNotice(
                       asset ? `Пресет восстановлен: ${asset.label}.` : "Пресет не найден.",
                     );
@@ -886,7 +948,7 @@ export default function App() {
                   Вернуть пресет
                 </button>
               </div>
-              <p className="muted" role="note">{promptNotice}</p>
+              <p className="muted" role="note" aria-live="polite">{promptNotice}</p>
             </div>
           </section>
 
