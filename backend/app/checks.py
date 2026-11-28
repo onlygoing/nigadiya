@@ -12,7 +12,7 @@ from typing import Any
 from . import analogs as analogs_module
 from . import example_corpus, model as model_module
 from . import prompt_assets, reference_db, storage
-from .criteria import parse_criteria
+from .criteria import parse_criteria, parse_criteria_data
 from .documents import infer_document_type, split_pages, _read_text
 from .findings import analyze_documents, validate_regulations, verify_quotes
 from .models import Document
@@ -128,9 +128,9 @@ def _criteria_id(criteria_bytes: bytes | None) -> tuple[str | None, dict | None]
     if not criteria_bytes:
         return None, None
     try:
-        criteria = json.loads(criteria_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"Invalid criteria JSON: {error}") from error
+        criteria = parse_criteria_data(criteria_bytes.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise ValueError(f"Не удалось прочитать критерии: {error}") from error
     if not isinstance(criteria, dict):
         raise ValueError("Criteria JSON must be an object")
     return criteria.get("criteria_set_id"), criteria
