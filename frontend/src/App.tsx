@@ -12,7 +12,6 @@ import {
   getModelsStatus,
   getPromptAssets,
   getSpellingMetrics,
-  normalizeResponse,
   sendChatContract,
   sendChatText,
   submitCheck,
@@ -254,7 +253,7 @@ export default function App() {
     let timer = 0;
     const poll = async () => {
       try {
-        const next = normalizeResponse(await getCheck(apiBase, checkId));
+        const next = await getCheck(apiBase, checkId);
         if (cancelled) return;
         apply(next);
         if (next.status === "queued" || next.status === "processing") {

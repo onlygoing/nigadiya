@@ -31,6 +31,19 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function mockCheckFetch(post: unknown, get: unknown) {
+  const baseFetch = mockFetch();
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url.endsWith("/checks") && method === "POST") return jsonResponse(post);
+    if (url.includes("/checks/") && method === "GET") return jsonResponse(get);
+    return baseFetch(input, init);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 function mockFetch(chatPost?: unknown) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -200,5 +213,40 @@ describe("App", () => {
     expect(
       screen.getByText(/Набор критериев для сверки с примерами \(любой формат/),
     ).toBeInTheDocument();
+  });
+
+  it("keeps law and model metadata after polling a completed check", async () => {
+    mockCheckFetch(
+      { check_id: "check-1", status: "queued" },
+      {
+        check_id: "check-1",
+        status: "completed",
+        procurement_law: "223-ФЗ",
+        model_called: true,
+        findings: [],
+      },
+    );
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Использовать демоответ" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Закон закупки" }), {
+      target: { value: "223-ФЗ" },
+    });
+    const documents = document.querySelectorAll<HTMLInputElement>(
+      'input[type="file"]',
+    )[0];
+    fireEvent.change(documents, {
+      target: {
+        files: [new File(["договор"], "contract.txt", { type: "text/plain" })],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Закон закупки: 223-ФЗ/)).toBeInTheDocument();
+    }, { timeout: 4000 });
   });
 });
