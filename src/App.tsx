@@ -18,6 +18,7 @@ import type {
   Finding,
   Source,
 } from "./checkApi";
+import { createReportDocx } from "./docxExport";
 
 type Section = "upload" | "status" | "findings" | "export";
 
@@ -47,8 +48,8 @@ function demoFiles(): File[] {
   ];
 }
 
-function download(name: string, content: string, type: string) {
-  const blob = new Blob([content], { type });
+function download(name: string, content: Blob | string, type = "application/octet-stream") {
+  const blob = typeof content === "string" ? new Blob([content], { type }) : content;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -234,8 +235,14 @@ export default function App() {
     setNotice("");
   }
 
-  function exportJson() {
-    download("check-report.json", JSON.stringify(response, null, 2), "application/json");
+  async function exportDocx() {
+    try {
+      const blob = await createReportDocx(response);
+      download("check-report.docx", blob);
+      setNotice("Отчёт сохранён в Word (.docx).");
+    } catch {
+      setNotice("Не удалось сформировать Word-отчёт.");
+    }
   }
 
   function exportText() {
@@ -507,14 +514,13 @@ export default function App() {
           <section id="export" className="block">
             <p className="eyebrow">Результат 04</p>
             <h2>Экспорт отчёта</h2>
-            <p className="lead">Отчёт сохраняет статус, замечания, цитаты и analog-связи.</p>
+            <p className="lead">Отчёт сохраняет статус, замечания, цитаты и analog-связи в Word.</p>
             <div className="action-row">
-              <button className="primary-button" onClick={exportJson}>Скачать JSON</button>
+              <button className="primary-button" onClick={exportDocx}>Скачать Word (.docx)</button>
               <button className="ghost-button" onClick={exportText}>Скачать текст</button>
               <button className="ghost-button" onClick={copyText}>Копировать</button>
               <button className="ghost-button" onClick={() => window.print()}>Печать</button>
             </div>
-            <pre className="json-preview">{JSON.stringify(response, null, 2)}</pre>
           </section>
         </main>
       </div>

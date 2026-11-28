@@ -281,12 +281,6 @@ p { margin: 0; }
 }
 .empty-box b { font-family: var(--display); font-size: 17px; font-weight: 900; }
 
-.json-preview {
-  margin-top: 16px; max-height: 320px; overflow: auto;
-  background: var(--jet); color: var(--cloud); padding: 16px;
-  font-family: var(--mono); font-size: 11px; line-height: 1.45;
-}
-
 .drawer-backdrop {
   position: fixed; inset: 0; z-index: 1000;
   background: rgba(49,47,44,0.55); display: flex; justify-content: flex-end;
