@@ -13,6 +13,7 @@ services:
       PRECHECK_GLOBAL_API_KEY: ${PRECHECK_GLOBAL_API_KEY:-}
       PRECHECK_MODEL_BASE_URL: ${PRECHECK_MODEL_BASE_URL:-https://api.openai.com/v1}
       PRECHECK_MODEL_NAME: ${PRECHECK_MODEL_NAME:-gpt-4o-mini}
+      PRECHECK_CORS_ORIGINS: ${PRECHECK_CORS_ORIGINS:-}
       PRECHECK_DB_PATH: /app/data/precheck.sqlite3
     volumes:
       - backend-data:/app/data
@@ -33,5 +34,21 @@ services:
       backend:
         condition: service_healthy
 
+  # Optional: `docker compose --profile ollama up --build` and set
+  # PRECHECK_LOCAL_BASE_URL=http://ollama:11434/v1 in .env.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    expose:
+      - "11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 5s
+      retries: 10
+
 volumes:
   backend-data:
+  ollama-data:

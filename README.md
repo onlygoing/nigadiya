@@ -15,7 +15,7 @@
 
 | Слой | Что делает | Где лежит |
 | --- | --- | --- |
-| Бэкенд | FastAPI, чтение DOCX/XLSX/PDF/TXT/MD, извлечение фактов, проверка цитат, SQLite | `backend/app/` |
+| Бэкенд | FastAPI, чтение DOCX/XLSX/PDF/TXT/MD, извлечение фактов, проверка цитат, SQLite, правописание | `backend/app/` |
 | Критерии | Правила и формулы как данные, а не код | `backend/data/examples/*.json` |
 | Фронтенд | React 18 + Vite + TypeScript, таблица замечаний и экспорт в DOCX/TXT | `frontend/src/` |
 | Конвертер | Перевод пакета документов в текст с метками файлов и страниц для LLM | `backend/app/convert.py` |
@@ -122,11 +122,33 @@ python -m app.reference_db show criteria-demo-01
 `mismatch`, `conflict`, `missing`, `no_criterion` или `no_role`. Каждая строка
 содержит `expected`, `observed` и `sources` — документ, страницу и фрагмент.
 Если фактических значений несколько, сервис не выбирает «правильное», а
-сообщает `conflict`. Эталонов для неизвестного набора критериев нет — тогда
-`reference` равен `null`.
+сообщает `conflict`. Для неизвестного набора критериев эталон выводится из
+правил загруженного JSON (`python -m app.reference_db from-criteria <file>`),
+поэтому `reference` не остаётся пустым, когда в критериях есть пороги.
 
 Эталоны синтетические и нужны только для демонстрации механизма точной сверки.
 Они не являются требованиями 44-ФЗ или реальной закупки.
+
+### Проверка правописания
+
+Второй сценарий хакатона — помощь в официальной деловой переписке. Сервис
+принимает текст письма и три справочные таблицы: топонимы, организации,
+ФИО с должностями. Каждое замечание содержит точные `start`/`end`, исходный
+фрагмент, вариант исправления и источник правила. **Исходный текст не меняется**;
+интерфейс показывает оригинал и предложение рядом.
+
+```bash
+cd backend
+
+python -m app.spellcheck check "Просим соглосование договора."
+python -m app.spellcheck evaluate
+```
+
+`evaluate` прогоняет 140 размеченных писем три раза и печатает precision,
+recall, F1 и медианное время на страницу. В API: `POST /api/spellcheck` и
+`GET /api/spellcheck/evaluation`. В интерфейсе — раздел «Правописание».
+Набор писем и таблицы лежат в `backend/resources/spellcheck/` и не попадают
+в монтируемый том `backend-data`.
 
 ## HTTP API
 
@@ -134,6 +156,8 @@ python -m app.reference_db show criteria-demo-01
 | --- | --- | --- |
 | `GET` | `/health`, `/api/health` | `{"status":"ok"}` |
 | `GET` | `/api/models/status` | Доступность локальной и глобальной моделей |
+| `POST` | `/api/spellcheck` | Замечания по тексту письма; исходник не меняется |
+| `GET` | `/api/spellcheck/evaluation` | Precision/recall/F1 и медиана времени, 3 прогона |
 | `POST` | `/api/checks` | Создать проверку: `files` (повторяется), `criteria`, переопределения моделей |
 | `GET` | `/api/checks/{check_id}` | Полный результат проверки |
 | `GET` | `/api/checks/{check_id}/table` | Таблица замечаний для специалиста |
@@ -194,10 +218,12 @@ python -m app.convert data/examples/DEMO-SET-01
 | `PRECHECK_LOCAL_BASE_URL` | OpenAI-совместимый URL локальной модели (Ollama) |
 | `PRECHECK_LOCAL_MODEL` | Имя локальной модели (по умолчанию `qwen2.5:3b`) |
 | `PRECHECK_MODEL_API_KEY` | Ключ глобальной модели; пусто = глобальная недоступна |
+| `PRECHECK_GLOBAL_API_KEY` | Альтернативное имя того же ключа; `PRECHECK_MODEL_API_KEY` имеет приоритет |
 | `PRECHECK_MODEL_BASE_URL` | Базовый OpenAI-совместимый URL глобальной модели |
 | `PRECHECK_MODEL_NAME` | Имя глобальной модели |
 | `PRECHECK_DB_PATH` | Путь к SQLite результатов проверок (по умолчанию `data/precheck.sqlite3`) |
 | `PRECHECK_REFERENCE_DB_PATH` | Путь к SQLite эталонов (по умолчанию `data/reference.sqlite3`) |
+| `PRECHECK_CORS_ORIGINS` | Comma-separated список origins; по умолчанию локальные 8000/8080/5173 и `null` |
 
 Шаблон — [.env.example](.env.example). Файлы `.env` и `.env.*` игнорируются
 git; ключи в репозиторий не коммитятся. Если ни одна модель не отвечает,
@@ -220,11 +246,13 @@ git; ключи в репозиторий не коммитятся. Если н
 
 Проверки запускались локально 28 ноября 2026 года:
 
-* `python -m pytest -q` в `backend/` — **83 passed** (Python 3.14.9).
+* `python -m pytest -q` в `backend/` — **92 passed** (Python 3.14.9).
 * `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
 * `python -m app.reference_db init/list/show` — база эталонов создаётся и
   читается; сверка демо-пакета даёт `match`, `mismatch` и `conflict` с источниками.
-* `python -m app.convert` на синтетических примерах — текст и JSON корректны.
+* `python -m app.convert` на синтетических примерах — только текст с метками.
+* `python -m app.spellcheck evaluate` — precision/recall/F1 = 1.000 на
+  синтетических 140 письмах, медиана времени измеряется за 3 прогона.
 * `docker compose config -q`, `bash -n start.sh` и сборка образов — успешно.
 * Свежий Compose: главная страница `200`, `/api/health` →
   `{"status":"ok"}`, `/api/models/status` → JSON с булевыми полями.
@@ -232,22 +260,22 @@ git; ключи в репозиторий не коммитятся. Если н
   `privacy_level=strict`: `status=completed`, `mode=demo`, `model_called=false`,
   `models=[]`, предупреждение о недоступных моделях.
 
-Есть одно предупреждение pytest: `starlette.testclient` рекомендует
-`httpx2` вместо связки `httpx` + `TestClient`. На результаты тестов оно не
-влияет.
-
 ## Ограничения
 
 * Демо-режим не вызывает модель; режим с ключом требует доступного
   OpenAI-совместимого эндпоинта.
-* CORS в dev-режиме разрешает любые origins; перед публичным развёртыванием
-  список надо сузить.
-* Авторизации в API нет. Сервис предназначен для локального/внутреннего
-  использования.
-* Реестр нормативных ссылок (`backend/data/normative-registry.json`) пуст:
-  неподтверждённые ссылки удаляются, причина попадает в `warnings`.
-* Эталонная база содержит только синтетические профили; для реальной закупки
-  нужно заменить `reference-sets.json` проверенными эталонами и повторить тесты.
+* CORS ограничен локальными origins (8000, 8080, 5173 и `file://`); список
+  можно заменить через `PRECHECK_CORS_ORIGINS`.
+* Авторизации в API нет по требованию заказчика. Сервис предназначен только
+  для локального/внутреннего использования.
+* Локальная модель в отдельном контейнере: `docker compose --profile ollama up
+  --build` и `PRECHECK_LOCAL_BASE_URL=http://ollama:11434/v1` в `.env`; затем
+  `docker compose exec ollama ollama pull qwen2.5:3b`.
+* Реестр нормативных ссылок (`backend/data/normative-registry.json`) содержит
+  только синтетические записи `SYNTH-DEMO`; неподтверждённые ссылки по-прежнему
+  удаляются с причиной в `warnings`.
+* Эталонная база и таблицы правописания содержат только синтетические данные;
+  для реальной закупки нужны проверенные эталоны и справочники.
 
 ## Документация
 

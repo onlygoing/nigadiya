@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import tempfile
 from pathlib import Path
 
@@ -20,10 +21,25 @@ from .service import run_check
 
 app = FastAPI(title="Procurement pre-check", version="0.2.0")
 
-# Local demo page is opened from file:// (origin "null"); allow it for development.
+def _cors_origins() -> list[str]:
+    """Explicit local origins; override with PRECHECK_CORS_ORIGINS if needed."""
+    configured = os.getenv("PRECHECK_CORS_ORIGINS", "").strip()
+    if configured:
+        return [origin.strip() for origin in configured.split(",") if origin.strip()]
+    return [
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:8080",
+        "http://localhost:8080",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "null",
+    ]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
