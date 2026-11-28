@@ -62,21 +62,21 @@ def load_examples(
             for name in archive.namelist()
             if not name.endswith("/") and Path(name).suffix.lower() in SUPPORTED_SUFFIXES
         )
-        for name in names[:max_files]:
-            suffix = Path(name).suffix.lower()
-            with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
-                handle.write(archive.read(name))
-                handle.flush()
-                pages = documents.split_pages(documents._read_text(Path(handle.name)))
-            if not pages:
-                continue
-            result.append(
-                Document(
-                    document_id=f"example:{name}",
-                    document_type=documents.infer_document_type(name),
-                    pages=pages[:max_pages],
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name in names[:max_files]:
+                file_path = Path(tmpdir) / Path(name).name
+                file_path.write_bytes(archive.read(name))
+                pages = documents.split_pages(documents._read_text(file_path))
+                file_path.unlink()
+                if not pages:
+                    continue
+                result.append(
+                    Document(
+                        document_id=f"example:{name}",
+                        document_type=documents.infer_document_type(name),
+                        pages=pages[:max_pages],
+                    )
                 )
-            )
     return result
 
 

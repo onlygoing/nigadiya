@@ -169,3 +169,20 @@ def test_check_result_contains_example_comparison(tmp_path, monkeypatch):
     assert result["example_comparison"] is not None
     assert result["example_comparison"]["status"] == "conflict"
     assert result["disclaimer"] == DISCLAIMER
+
+
+def test_example_files_are_reopenable_while_reading(tmp_path, monkeypatch):
+    archive = _zip_with_example(tmp_path, 1000000)
+    seen: list[Path] = []
+    original = documents._read_text
+
+    def spy(path: Path) -> str:
+        seen.append(path)
+        with path.open("rb") as handle:
+            handle.read(1)
+        return original(path)
+
+    monkeypatch.setattr(documents, "_read_text", spy)
+    examples = example_corpus.load_examples(archive)
+    assert examples
+    assert len(seen) >= 1
