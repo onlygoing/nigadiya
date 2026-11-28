@@ -59,7 +59,11 @@ class ModelConfig:
             ).strip().rstrip("/"),
             model=os.getenv("PRECHECK_LOCAL_MODEL", "qwen2.5:3b").strip(),
         )
-        key = os.getenv("PRECHECK_MODEL_API_KEY", "").strip()
+        key = (
+            os.getenv("PRECHECK_MODEL_API_KEY")
+            or os.getenv("PRECHECK_GLOBAL_API_KEY")
+            or ""
+        ).strip()
         global_endpoint = None
         if key:
             global_endpoint = EndpointConfig(

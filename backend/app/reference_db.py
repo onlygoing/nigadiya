@@ -189,6 +189,114 @@ def get_profile(criteria_set_id: str | None) -> dict[str, Any] | None:
     }
 
 
+def save_profile(profile: dict[str, Any]) -> int:
+    """Upsert a profile without deleting rows from other profiles."""
+    init_db()
+    with sqlite3.connect(db_path()) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            """
+            INSERT INTO reference_sets
+                (criteria_set_id, title, source_criteria, version, note)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(criteria_set_id) DO UPDATE SET
+                title = excluded.title,
+                source_criteria = excluded.source_criteria,
+                version = excluded.version,
+                note = excluded.note
+            """,
+            (
+                profile["criteria_set_id"],
+                profile.get("title", profile["criteria_set_id"]),
+                profile.get("source_criteria", "derived"),
+                str(profile.get("version", "1.0")),
+                profile.get("note", ""),
+            ),
+        )
+        for check in profile["checks"]:
+            connection.execute(
+                """
+                INSERT INTO reference_checks
+                    (criteria_set_id, criterion_id, role, op, expected,
+                     tolerance, note)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(criteria_set_id, criterion_id, role) DO UPDATE SET
+                    op = excluded.op,
+                    expected = excluded.expected,
+                    tolerance = excluded.tolerance,
+                    note = excluded.note
+                """,
+                (
+                    profile["criteria_set_id"],
+                    check["criterion_id"],
+                    check["role"],
+                    check["op"],
+                    float(check["expected"]),
+                    float(check.get("tolerance", 0)),
+                    check.get("note", ""),
+                ),
+            )
+    return len(profile["checks"])
+
+
+def derive_profile(criteria: dict[str, Any]) -> dict[str, Any] | None:
+    """Build a reference profile from criteria rules when no seed exists."""
+    criteria_set_id = criteria.get("criteria_set_id")
+    if not criteria_set_id:
+        return None
+    checks: list[dict[str, Any]] = []
+    for criterion in criteria.get("criteria", []):
+        rule = criterion.get("rule")
+        if not isinstance(rule, dict):
+            continue
+        role = rule.get("bind")
+        op = rule.get("op")
+        if not role or op not in {"==", "!=", "<=", ">=", "<", ">"}:
+            continue
+        evidence = next(
+            (
+                item
+                for item in criterion.get("evidence", [])
+                if isinstance(item, dict) and item.get("role") == role
+            ),
+            None,
+        )
+        if evidence is None or "threshold" not in rule:
+            continue
+        checks.append(
+            {
+                "criterion_id": criterion["id"],
+                "role": role,
+                "op": op,
+                "expected": float(rule["threshold"]),
+                "tolerance": 0,
+                "note": "Derived from the uploaded criteria rule.",
+            }
+        )
+    if not checks:
+        return None
+    return {
+        "criteria_set_id": criteria_set_id,
+        "title": str(criteria.get("case", criteria_set_id)),
+        "source_criteria": "derived-from-uploaded-criteria",
+        "version": str(criteria.get("version", "1.0")),
+        "note": "Derived from criteria rules; not a regulatory reference.",
+        "checks": checks,
+    }
+
+
+def ensure_profile(criteria: dict[str, Any]) -> dict[str, Any] | None:
+    """Return an existing profile or derive and persist one from criteria."""
+    criteria_set_id = criteria.get("criteria_set_id")
+    profile = get_profile(criteria_set_id)
+    if profile is not None:
+        return profile
+    derived = derive_profile(criteria)
+    if derived is not None:
+        save_profile(derived)
+    return derived
+
+
 def _source_dict(source: SourceRef) -> dict[str, Any]:
     return {
         "document_id": source.document_id,
@@ -305,7 +413,7 @@ def compare(
 def compare_check(criteria: dict[str, Any], documents: list[Document]) -> dict[str, Any] | None:
     """Convenience wrapper used by the check lifecycle."""
     criteria_set = parse_criteria(criteria)
-    profile = get_profile(criteria_set.criteria_set_id)
+    profile = ensure_profile(criteria)
     if profile is None:
         return None
     return compare(criteria_set, documents, profile)
@@ -315,7 +423,9 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="SQLite reference profiles")
-    parser.add_argument("command", choices=["init", "list", "show"])
+    parser.add_argument(
+        "command", choices=["init", "list", "show", "from-criteria"]
+    )
     parser.add_argument("criteria_set_id", nargs="?")
     args = parser.parse_args()
     if args.command == "init":
@@ -323,6 +433,15 @@ def main() -> None:
     elif args.command == "list":
         for item in list_profiles():
             print(f"{item['criteria_set_id']}: {item['check_count']} checks — {item['title']}")
+    elif args.command == "from-criteria":
+        if not args.criteria_set_id:
+            parser.error("from-criteria requires a path to criteria JSON")
+        criteria = json.loads(Path(args.criteria_set_id).read_text(encoding="utf-8"))
+        derived = ensure_profile(criteria)
+        print(
+            f"Stored {len(derived['checks']) if derived else 0} derived checks "
+            f"from {args.criteria_set_id}"
+        )
     else:
         if not args.criteria_set_id:
             parser.error("show requires criteria_set_id")

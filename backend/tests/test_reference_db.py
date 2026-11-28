@@ -97,6 +97,36 @@ def test_compare_check_uses_reference_from_json(tmp_path):
     assert result["checks"][0]["status"] == "conflict"
 
 
+def test_unknown_criteria_derives_reference_from_rules():
+    criteria = {
+        "criteria_set_id": "custom-derived-01",
+        "version": "1.0",
+        "case": "custom",
+        "units": ["RUB"],
+        "criteria": [
+            {
+                "id": "X-01",
+                "title": "custom amount limit",
+                "unit": "RUB",
+                "evidence": [{"role": "amount", "document_types": ["contract"]}],
+                "rule": {
+                    "op": "<=",
+                    "threshold": 1500000,
+                    "bind": "amount",
+                    "expected_unit": "RUB",
+                },
+            }
+        ],
+    }
+
+    result = reference_db.compare_check(criteria, load_documents(DEMO_SET))
+
+    assert result is not None
+    assert result["source_criteria"] == "derived-from-uploaded-criteria"
+    assert result["checks"][0]["expected"] == 1500000.0
+    assert result["checks"][0]["status"] == "conflict"
+
+
 def test_api_result_contains_reference_and_disclaimer():
     reference_db.seed()
     criteria_bytes = (EXAMPLES / "criteria-demo-01.json").read_bytes()

@@ -31,6 +31,14 @@ def test_global_disabled_when_key_empty(monkeypatch):
     assert config.global_endpoint is None
 
 
+def test_global_api_key_alias_is_accepted(monkeypatch):
+    monkeypatch.delenv("PRECHECK_MODEL_API_KEY", raising=False)
+    monkeypatch.setenv("PRECHECK_GLOBAL_API_KEY", "alias-key")
+    config = ModelConfig.from_env()
+    assert config.global_endpoint is not None
+    assert config.global_endpoint.api_key == "alias-key"
+
+
 def test_resolve_mode_rejects_unknown():
     with pytest.raises(ValueError):
         resolve_mode("magic")

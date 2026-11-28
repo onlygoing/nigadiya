@@ -13,6 +13,7 @@ def no_real_model_calls(monkeypatch):
     """Keep the suite offline: no global key means no external model calls."""
     monkeypatch.setenv("PRECHECK_MODEL_MODE", "global")
     monkeypatch.delenv("PRECHECK_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("PRECHECK_GLOBAL_API_KEY", raising=False)
 
 
 @pytest.fixture
