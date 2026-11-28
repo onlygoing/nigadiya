@@ -180,12 +180,40 @@ p { margin: 0; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0; }
 .step {
   border-top: 2px solid var(--line); padding-top: 9px;
-  display: flex; gap: 9px; align-items: baseline; color: var(--gray);
+  display: flex; gap: 9px; align-items: center; color: var(--gray);
 }
 .step span { font-family: var(--mono); font-size: 10px; }
 .step b { font-family: var(--display); font-size: 11px; font-weight: 900; text-transform: uppercase; }
 .step.is-done { border-top-color: var(--jet-soft); color: var(--jet-soft); }
 .step.is-current { border-top-color: var(--jet); color: var(--jet); }
+
+.step-mark {
+  margin-left: auto; flex: 0 0 auto;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--jet); display: inline-flex; align-items: center; justify-content: center;
+}
+.step-mark svg {
+  width: 12px; height: 12px; fill: none; stroke: #fff;
+  stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+}
+.step-spinner { animation: step-spin 0.9s linear infinite; }
+.step-spinner circle { stroke-dasharray: 14 36; }
+.step-mark.is-done { animation: step-pop 0.4s ease-out; }
+.step-check path {
+  stroke-dasharray: 22; stroke-dashoffset: 22;
+  animation: step-draw 0.45s ease-out forwards;
+}
+@keyframes step-spin { to { transform: rotate(360deg); } }
+@keyframes step-draw { to { stroke-dashoffset: 0; } }
+@keyframes step-pop {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-spinner, .step-mark.is-done, .step-check path { animation: none; }
+  .step-check path { stroke-dashoffset: 0; }
+}
 
 .status-panel {
   display: flex; gap: 12px; align-items: flex-start;

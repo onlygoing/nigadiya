@@ -66,6 +66,23 @@ const STATUS_LABEL: Record<CheckStatus, string> = {
   failed: "Ошибка",
 };
 
+function StepMark({ state }: { state: "pending" | "done" | "idle" }) {
+  if (state === "idle") return null;
+  return (
+    <span className={`step-mark is-${state}`} aria-hidden="true">
+      {state === "pending" ? (
+        <svg viewBox="0 0 24 24" className="step-spinner">
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className="step-check">
+          <path d="M6 12.5 10.5 17 18 8" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 export default function App() {
   const [section, setSection] = useState<Section>("upload");
   const [files, setFiles] = useState<File[]>([]);
@@ -380,12 +397,23 @@ export default function App() {
             <p className="eyebrow">Результат 02</p>
             <h2>Состояние проверки</h2>
             <div className="steps">
-              {stepOrder.map((step, index) => (
-                <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
-                  <span>{String(index + 1).padStart(2, "0")}</span>
-                  <b>{STATUS_LABEL[step]}</b>
-                </div>
-              ))}
+              {stepOrder.map((step, index) => {
+                const done =
+                  status === "completed"
+                    ? true
+                    : status === "failed"
+                      ? index < 2
+                      : index < stepIndex;
+                const pending =
+                  (status === "queued" || status === "processing") && index === stepIndex;
+                return (
+                  <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <b>{STATUS_LABEL[step]}</b>
+                    <StepMark state={pending ? "pending" : done ? "done" : "idle"} />
+                  </div>
+                );
+              })}
             </div>
             <div className={`status-panel status-${status}`}>
               <span className="status-dot" />
