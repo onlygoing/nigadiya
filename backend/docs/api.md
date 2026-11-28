@@ -72,6 +72,8 @@ uvicorn app.main:app --reload
   "notes": [],
   "gaps": [],
   "criteria_set_id": "criteria-demo-01",
+  "reference": null,
+  "disclaimer": "Результаты сгенерированы ИИ и носят информационный характер. Они не являются юридическим заключением и не заменяют проверку специалистом.",
   "error": null
 }
 ```
@@ -89,6 +91,8 @@ uvicorn app.main:app --reload
 | `gaps` | array | Пробелы, отмеченные моделью; в демо-режиме пусто. |
 | `error` | string или `null` | Причина неудачи; заполнен при `failed`. |
 | `criteria_set_id` | string или `null` | `criteria_set_id` из переданного JSON; `null`, если критерии не загружались. |
+| `reference` | object или `null` | Сверка с эталонами из SQLite. `null`, если для набора критериев нет эталона. Поля: `criteria_set_id`, `title`, `status`, `summary`, `checks[]`. |
+| `disclaimer` | string | Предупреждение, что результат сгенерирован ИИ и не является юридическим заключением. Дублируется в интерфейсе и экспорте. |
 
 Неизвестный `check_id` даёт `404`:
 

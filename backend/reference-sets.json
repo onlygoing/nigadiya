@@ -1,0 +1,76 @@
+{
+  "version": "1.0",
+  "note": "Синтетические эталоны для демонстрации точной сверки. Это не нормативные требования и не данные реальной закупки.",
+  "profiles": [
+    {
+      "criteria_set_id": "criteria-demo-01",
+      "title": "DEMO-SET-01 — синтетический комплект поставки",
+      "source_criteria": "data/examples/criteria-demo-01.json",
+      "checks": [
+        {
+          "criterion_id": "C-01",
+          "role": "amount",
+          "op": "<=",
+          "expected": 1500000,
+          "tolerance": 0,
+          "note": "Сумма контракта не должна превышать эталонную величину."
+        },
+        {
+          "criterion_id": "C-02",
+          "role": "act_quantity",
+          "op": ">=",
+          "expected": 900,
+          "tolerance": 0,
+          "note": "Объём приёмки сверяется с эталонным минимумом."
+        },
+        {
+          "criterion_id": "C-03",
+          "role": "delivery_term",
+          "op": "<=",
+          "expected": 30,
+          "tolerance": 0,
+          "note": "Срок поставки сверяется с эталонным максимумом."
+        },
+        {
+          "criterion_id": "C-05",
+          "role": "confirmed_lines",
+          "op": "==",
+          "expected": 19,
+          "tolerance": 0,
+          "note": "Число подтверждённых позиций сверяется с эталоном."
+        },
+        {
+          "criterion_id": "C-05",
+          "role": "total_lines",
+          "op": "==",
+          "expected": 20,
+          "tolerance": 0,
+          "note": "Общее число позиций сверяется с эталоном."
+        }
+      ]
+    },
+    {
+      "criteria_set_id": "gis-synthetic-demo-01",
+      "title": "GIS — синтетический пример критериев ГИС",
+      "source_criteria": "data/examples/gis-criteria-demo.json",
+      "checks": [
+        {
+          "criterion_id": "G-01",
+          "role": "implementation_term",
+          "op": "<=",
+          "expected": 180,
+          "tolerance": 0,
+          "note": "Срок создания ГИС не должен превышать эталонный."
+        },
+        {
+          "criterion_id": "G-02",
+          "role": "contract_price",
+          "op": "<=",
+          "expected": 5000000,
+          "tolerance": 0,
+          "note": "Цена контракта не должна превышать эталонную."
+        }
+      ]
+    }
+  ]
+}

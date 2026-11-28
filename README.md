@@ -5,6 +5,10 @@
 фрагменту, сопоставляет их с критериями и показывает таблицу замечаний.
 Решение по заявке сервис **не принимает** — оно остаётся за специалистом.
 
+> **Дисклеймер.** Результаты сгенерированы ИИ и носят информационный характер.
+> Это не юридическое заключение; итог проверяет специалист. То же предупреждение
+> показывается в интерфейсе, в API (`disclaimer`) и в экспортируемых отчётах.
+
 [TOC]
 
 ## Что есть в репозитории
@@ -15,6 +19,7 @@
 | Критерии | Правила и формулы как данные, а не код | `backend/data/examples/*.json` |
 | Фронтенд | React 18 + Vite + TypeScript, таблица замечаний и экспорт в DOCX/TXT | `frontend/src/` |
 | Конвертер | Перевод пакета документов в текст с метками файлов и страниц для LLM | `backend/app/convert.py` |
+| Эталонная БД | SQLite с синтетическими эталонами для точной сверки фактов | `backend/app/reference_db.py`, `backend/reference-sets.json` |
 | CI/CD | Тесты, сборка образов, публикация в GHCR | `.github/workflows/` |
 | Локальный запуск | Docker Compose: API на `:8000`, сайт на `:8080` | `docker-compose.yml` |
 
@@ -35,7 +40,10 @@ Windows (PowerShell):
 .\start.ps1
 ```
 
-Скрипты сами создадут `.env` из `.env.example`, если его нет, и поднимут Compose.
+Скрипты лежат в корне репозитория: [`start.sh`](start.sh) для Linux/macOS и
+[`start.ps1`](start.ps1) для Windows PowerShell. Если не можете их найти —
+это они; отдельной папки со скриптами нет. Они создадут `.env` из `.env.example`,
+если его нет, и поднимут Compose.
 Ключ можно оставить пустым — тогда сервис работает в демо-режиме.
 
 * Сайт: http://localhost:8080
@@ -87,6 +95,38 @@ npm run dev
 Статусы `confirmed`, `partial`, `missing`, `conflict` и `rule_result` описывают
 состояние доказательной базы. `completed` и `failed` — состояние технического
 запроса. Ни одно из этих значений не является вердиктом по закупке.
+
+### Эталонная сверка в SQLite
+
+Результаты проверок хранятся в `PRECHECK_DB_PATH` (`data/precheck.sqlite3`).
+Для сверки с эталонами добавлена **отдельная** SQLite-база
+`PRECHECK_REFERENCE_DB_PATH` (по умолчанию `data/reference.sqlite3`). Она
+создаётся автоматически из [`reference-sets.json`](backend/reference-sets.json)
+и содержит две таблицы:
+
+* `reference_sets` — профиль эталона: `criteria_set_id`, заголовок, источник;
+* `reference_checks` — ожидаемое значение по роли: `op`, `expected`,
+  `tolerance` и примечание.
+
+```bash
+cd backend
+
+python -m app.reference_db init   # создать/обновить базу из JSON (идемпотентно)
+python -m app.reference_db list   # список профилей
+python -m app.reference_db show criteria-demo-01
+```
+
+При загрузке критериев с известным `criteria_set_id` сервис извлекает факты из
+пакета и сравнивает их с эталоном. В результате `POST /api/checks` появляется
+поле `reference` со строками `checks`: `status` принимает значения `match`,
+`mismatch`, `conflict`, `missing`, `no_criterion` или `no_role`. Каждая строка
+содержит `expected`, `observed` и `sources` — документ, страницу и фрагмент.
+Если фактических значений несколько, сервис не выбирает «правильное», а
+сообщает `conflict`. Эталонов для неизвестного набора критериев нет — тогда
+`reference` равен `null`.
+
+Эталоны синтетические и нужны только для демонстрации механизма точной сверки.
+Они не являются требованиями 44-ФЗ или реальной закупки.
 
 ## HTTP API
 
@@ -154,7 +194,8 @@ python -m app.convert data/examples/DEMO-SET-01
 | `PRECHECK_MODEL_API_KEY` | Ключ глобальной модели; пусто = глобальная недоступна |
 | `PRECHECK_MODEL_BASE_URL` | Базовый OpenAI-совместимый URL глобальной модели |
 | `PRECHECK_MODEL_NAME` | Имя глобальной модели |
-| `PRECHECK_DB_PATH` | Путь к SQLite (по умолчанию `data/precheck.sqlite3`) |
+| `PRECHECK_DB_PATH` | Путь к SQLite результатов проверок (по умолчанию `data/precheck.sqlite3`) |
+| `PRECHECK_REFERENCE_DB_PATH` | Путь к SQLite эталонов (по умолчанию `data/reference.sqlite3`) |
 
 Шаблон — [.env.example](.env.example). Файлы `.env` и `.env.*` игнорируются
 git; ключи в репозиторий не коммитятся. Если ни одна модель не отвечает,
@@ -177,8 +218,10 @@ git; ключи в репозиторий не коммитятся. Если н
 
 Проверки запускались локально 28 ноября 2026 года:
 
-* `python -m pytest -q` в `backend/` — **77 passed** (Python 3.14.9).
+* `python -m pytest -q` в `backend/` — **83 passed** (Python 3.14.9).
 * `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
+* `python -m app.reference_db init/list/show` — база эталонов создаётся и
+  читается; сверка демо-пакета даёт `match`, `mismatch` и `conflict` с источниками.
 * `python -m app.convert` на синтетических примерах — текст и JSON корректны.
 * `docker compose config -q`, `bash -n start.sh` и сборка образов — успешно.
 * Свежий Compose: главная страница `200`, `/api/health` →
@@ -201,6 +244,8 @@ git; ключи в репозиторий не коммитятся. Если н
   использования.
 * Реестр нормативных ссылок (`backend/data/normative-registry.json`) пуст:
   неподтверждённые ссылки удаляются, причина попадает в `warnings`.
+* Эталонная база содержит только синтетические профили; для реальной закупки
+  нужно заменить `reference-sets.json` проверенными эталонами и повторить тесты.
 
 ## Документация
 

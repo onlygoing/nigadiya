@@ -86,6 +86,16 @@ p { margin: 0; }
 }
 .top-button:hover { background: var(--cloud); color: var(--jet); }
 
+.ai-disclaimer {
+  background: var(--jet-soft);
+  color: var(--cloud);
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 8px 28px;
+}
+.ai-disclaimer strong { font-family: var(--display); letter-spacing: 0.02em; }
+
 .layout {
   display: grid;
   grid-template-columns: 236px 1fr;

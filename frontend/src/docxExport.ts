@@ -66,6 +66,9 @@ export async function createReportDocx(response: CheckResponse): Promise<Blob> {
       heading: HeadingLevel.TITLE,
     }),
     new Paragraph({ text: `Статус: ${response.status}` }),
+    new Paragraph({
+      text: "Дисклеймер: результаты сгенерированы ИИ и носят информационный характер. Это не юридическое заключение; итог проверяет специалист.",
+    }),
     ...(response.error
       ? [new Paragraph({ text: `Ошибка: ${response.error}` })]
       : []),

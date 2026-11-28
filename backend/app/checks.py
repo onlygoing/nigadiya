@@ -11,13 +11,17 @@ from typing import Any
 
 from . import analogs as analogs_module
 from . import model as model_module
-from . import storage
+from . import reference_db, storage
 from .documents import infer_document_type, split_pages, _read_text
 from .findings import analyze_documents, validate_regulations, verify_quotes
 from .models import Document
 
 SUPPORTED_SUFFIXES = (".txt", ".md", ".docx", ".xlsx", ".pdf")
 REGISTRY_PATH = Path(__file__).resolve().parent.parent / "data" / "normative-registry.json"
+DISCLAIMER = (
+    "Результаты сгенерированы ИИ и носят информационный характер. "
+    "Они не являются юридическим заключением и не заменяют проверку специалистом."
+)
 
 
 def _load_registry() -> dict[str, Any]:
@@ -47,6 +51,8 @@ def _result(
         "warnings": [],
         "notes": [],
         "gaps": [],
+        "reference": None,
+        "disclaimer": DISCLAIMER,
         "error": error,
     }
     result.update(extra)
@@ -136,6 +142,13 @@ def create_check(
             raise ValueError("No readable documents in the package")
 
         registry = _load_registry()
+        reference = None
+        if criteria is not None:
+            try:
+                reference = reference_db.compare_check(criteria, documents)
+            except Exception as error:
+                message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+                warnings.append(f"Эталонная сверка недоступна: {message[:200]}")
         config = ModelConfig.from_env().with_overrides(overrides)
         payload: dict[str, Any] | None = None
         mode = "demo"
@@ -183,6 +196,7 @@ def create_check(
             models=models,
             privacy=privacy,
             criteria_set_id=criteria_id,
+            reference=reference,
             pages=pages,
             findings=[finding.to_dict() for finding in findings],
             documents=[

@@ -305,6 +305,12 @@ export default function App() {
         </div>
       </header>
 
+      <p className="ai-disclaimer" role="note">
+        <strong>Дисклеймер.</strong> Результаты сгенерированы ИИ и носят
+        информационный характер. Это не юридическое заключение: итог проверяет
+        специалист.
+      </p>
+
       <div className="layout">
         <aside className="sidebar">
           <p className="eyebrow">Разделы</p>

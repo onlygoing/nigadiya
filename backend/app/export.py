@@ -34,6 +34,9 @@ def to_markdown(report: Report) -> str:
         "This is a preliminary check for an authorised specialist. "
         "It does not decide whether the application complies.",
         "",
+        "> Generated with AI. This report is informational only and is not a "
+        "legal opinion; a specialist must verify the result.",
+        "",
         "## Confirmation matrix",
         "",
         "Each row answers three questions: what the criterion requires, "
