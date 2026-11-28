@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import tempfile
 import threading
@@ -57,6 +58,15 @@ def get_check(check_id: str) -> dict[str, Any] | None:
 
 class UnsupportedFileError(ValueError):
     pass
+
+
+def _safe_error_message(error: BaseException) -> str:
+    """Never echo an upstream credential in a check error, whatever its shape."""
+    message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+    key = os.getenv("PRECHECK_MODEL_API_KEY", "").strip()
+    if key:
+        message = message.replace(key, "***")
+    return message
 
 
 def _read_package(
@@ -165,7 +175,8 @@ def create_check(
             ),
         )
     except ValueError as error:
-        return _result(check_id, "failed", error=str(error))
+        return _result(check_id, "failed", error=_safe_error_message(error))
     except Exception as error:
-        message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
-        return _result(check_id, "failed", error=f"Check failed: {message}")
+        return _result(
+            check_id, "failed", error=f"Check failed: {_safe_error_message(error)}"
+        )

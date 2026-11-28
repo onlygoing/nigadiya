@@ -379,6 +379,12 @@
   function renderFindings(result) {
     findings.textContent = "";
     var items = Array.isArray(result.findings) ? result.findings : [];
+    if (result.status === "failed") {
+      findings.appendChild(node("p", "empty",
+        "Проверка не выполнена: замечания недоступны. Причина: " +
+        (result.error || "не указана") + "."));
+      return;
+    }
     if (items.length === 0) {
       findings.appendChild(node("p", "empty",
         "Замечаний не найдено. Это не означает, что закупка корректна."));
@@ -468,7 +474,14 @@
         throw new Error((result && result.error) || ("HTTP " + getResponse.status));
       }
       renderResult(result);
-      clearError();
+      if (result.status === "failed") {
+        showError("Проверка не выполнена: " + (result.error || "причина не указана"), [
+          "Убедитесь, что сервер запущен и Base URL указывает на него.",
+          "Поддерживаемые форматы: .txt, .md, .docx, .xlsx, .pdf."
+        ]);
+      } else {
+        clearError();
+      }
     } catch (err) {
       showError("Не удалось получить результат: " + err.message);
     } finally {

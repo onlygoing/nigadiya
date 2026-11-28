@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 
+import pytest
 from fastapi.testclient import TestClient
 
 CONTRACT = """--- page 1 ---
@@ -180,6 +181,50 @@ def test_configured_model_response_is_used_when_available(monkeypatch):
     assert result["model_called"] is True
     assert result["mode"] == "model"
     assert any(f["id"] == "F-MODEL" for f in result["findings"])
+
+
+def test_preamble_before_page_marker_does_not_shift_quote_page():
+    preamble_contract = (
+        "Договор поставки\n"
+        "--- page 1 ---\n"
+        "п. 3.1 Срок поставки: 10 рабочих дней с даты подписания.\n"
+    )
+    client = _client()
+    created = client.post(
+        "/api/checks",
+        files=[
+            _upload("contract.txt", preamble_contract),
+            _upload("spec.txt", SPEC),
+        ],
+    )
+    result = client.get(f"/api/checks/{created.json()['check_id']}").json()
+    finding = next(f for f in result["findings"] if f["kind"] == "contradiction")
+    source = next(s for s in finding["sources"] if s["file_name"] == "contract.txt")
+    assert source["page"] == 1, source
+    assert source["quote"] in preamble_contract, source
+
+
+@pytest.mark.parametrize("error_type", [ValueError, RuntimeError])
+def test_model_api_key_is_never_returned_in_failed_check(monkeypatch, error_type):
+    key = "sk-demo-do-not-leak-12345"
+
+    def fake_call(config, system_prompt, user_prompt):
+        raise error_type(f"upstream rejected Bearer {key}; raw value {key}")
+
+    import app.model as model_module
+
+    monkeypatch.setattr(model_module, "call_model", fake_call)
+    monkeypatch.setenv("PRECHECK_MODEL_API_KEY", key)
+
+    client = _client()
+    created = client.post(
+        "/api/checks", files=[_upload("contract.txt", CONTRACT)]
+    )
+    body = created.json()
+    assert body["status"] == "failed", body
+    assert key not in str(body), body
+    result = client.get(f"/api/checks/{body['check_id']}").json()
+    assert key not in str(result), result
 
 
 def test_unknown_check_returns_readable_error():

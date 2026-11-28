@@ -61,13 +61,17 @@ def split_pages(text: str) -> list[str]:
     if not matches:
         return [text.strip()] if text.strip() else []
     pages: list[str] = []
-    preamble = text[: matches[0].start()].strip()
-    if preamble:
-        pages.append(preamble)
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
         # Keep empty pages so that page numbers stay aligned with the source.
         pages.append(text[match.end():end].strip())
+    preamble = text[: matches[0].start()].strip()
+    if preamble and int(matches[0].group(1)) == 1:
+        # A title before a "page 1" marker belongs to that page. If the first
+        # marker is a later page, the preamble is the real page 1 instead.
+        pages[0] = (preamble + "\n" + pages[0]).strip()
+    elif preamble:
+        pages.insert(0, preamble)
     return pages
 
 
