@@ -10,6 +10,7 @@ EXPECTED_ROLES = {
     "lawyer",
     "technical-specialist",
     "editor",
+    "user",
 }
 
 
@@ -21,13 +22,28 @@ def _upload(name: str, text: str) -> tuple[str, tuple[str, bytes, str]]:
     return "files", (name, text.encode("utf-8"), "text/plain")
 
 
-def test_load_assets_exposes_four_roles() -> None:
+def test_load_assets_exposes_five_roles() -> None:
     assets = prompt_assets.load_assets()
     assert EXPECTED_ROLES.issubset({asset["id"] for asset in assets})
     for asset in assets:
         assert asset["label"]
         assert asset["description"]
-        assert asset["system_prompt"]
+        if asset["id"] != "user":
+            assert asset["system_prompt"]
+
+
+def test_user_role_starts_empty_and_keeps_rules() -> None:
+    asset = prompt_assets.get_asset("user")
+    assert asset is not None
+    assert asset["system_prompt"] == ""
+
+    resolved = prompt_assets.resolve_system_prompt(asset_id="user")
+    assert resolved["asset_id"] == "user"
+    assert "Пользовательская роль" in resolved["label"]
+    assert (
+        resolved["system_prompt"].strip()
+        == prompt_assets.MANDATORY_RULES.strip()
+    )
 
 
 def test_get_asset_returns_none_for_unknown_id() -> None:
@@ -108,3 +124,23 @@ def test_check_result_reports_edited_prompt() -> None:
         assert prompt["asset_id"] == "custom"
         assert "Проверь только сроки." in prompt["system_prompt"]
         assert prompt_assets.MANDATORY_RULES.strip() in prompt["system_prompt"]
+
+
+def test_check_result_reports_empty_user_prompt() -> None:
+    with _client() as client:
+        created = client.post(
+            "/api/checks",
+            data={"prompt_asset_id": "user"},
+            files=[
+                _upload("contract.txt", "=== PAGE 1 ===\nСрок: 30 дней."),
+            ],
+        )
+        assert created.status_code == 200
+        result = client.get(f"/api/checks/{created.json()['check_id']}")
+        assert result.status_code == 200
+        prompt = result.json()["prompt"]
+        assert prompt["asset_id"] == "user"
+        assert (
+            prompt["system_prompt"].strip()
+            == prompt_assets.MANDATORY_RULES.strip()
+        )
