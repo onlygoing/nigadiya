@@ -138,6 +138,9 @@ export default function App() {
   const [section, setSection] = useState<Section>("upload");
   const [files, setFiles] = useState<File[]>([]);
   const [criteriaFile, setCriteriaFile] = useState<File | null>(null);
+  const [procurementLaw, setProcurementLaw] = useState<"44-ФЗ" | "223-ФЗ">("44-ФЗ");
+  const [modelCalled, setModelCalled] = useState<boolean>();
+  const [resultLaw, setResultLaw] = useState<CheckResponse["procurementLaw"]>();
   const [demoMode, setDemoMode] = useState(true);
   const [scenario, setScenario] = useState<DemoScenario>("gis");
   const [apiBase, setApiBase] = useState("/api");
@@ -186,13 +189,15 @@ export default function App() {
   const stepIndex = stepOrder.indexOf(status as CheckStatus);
   const response: CheckResponse = useMemo(
     () => ({
+      modelCalled,
+      procurementLaw: resultLaw,
       id: checkId ?? "",
       status: status === "idle" ? "queued" : status,
       findings,
       example_comparison: exampleComparison ?? undefined,
       error: error ?? undefined,
     }),
-    [checkId, status, findings, exampleComparison, error],
+    [checkId, status, findings, exampleComparison, error, resultLaw, modelCalled],
   );
 
   useEffect(() => {
@@ -272,6 +277,8 @@ export default function App() {
   }, [checkId, demoMode, apiBase]);
 
   function apply(next: CheckResponse) {
+    setModelCalled(next.modelCalled);
+    setResultLaw(next.procurementLaw);
     setStatus(next.status);
     setFindings(Array.isArray(next.findings) ? next.findings : []);
     setExampleComparison(next.example_comparison ?? null);
@@ -317,6 +324,8 @@ export default function App() {
     setFindings([]);
     setExampleComparison(null);
     setNotice("");
+    setModelCalled(undefined);
+    setResultLaw(undefined);
     setCheckId(null);
     setStatus(demoMode ? "queued" : "processing");
     if (!demoMode) {
@@ -332,6 +341,7 @@ export default function App() {
       try {
         const created = await submitCheck(apiBase, files, {
           mode,
+          procurementLaw,
           privacyLevel,
           localBaseUrl,
           localModel,
@@ -366,6 +376,8 @@ export default function App() {
   function reset() {
     runRef.current += 1;
     setStatus("idle");
+    setModelCalled(undefined);
+    setResultLaw(undefined);
     setCheckId(null);
     setFindings([]);
     setExampleComparison(null);
@@ -547,6 +559,19 @@ export default function App() {
               )}
             </div>
 
+            {!demoMode && (
+              <label className="select-line">
+                Закон закупки
+                <select value={procurementLaw} onChange={(event) => {
+                  reset();
+                  setProcurementLaw(event.target.value === "223-ФЗ" ? "223-ФЗ" : "44-ФЗ");
+                }}>
+                  <option>44-ФЗ</option>
+                  <option>223-ФЗ</option>
+                </select>
+                {procurementLaw === "223-ФЗ" && <span>Для сверки с правилами заказчика добавьте его положение о закупке в комплект документов.</span>}
+              </label>
+            )}
             <div className="model-row">
               <label className="select-line">
                 Режим моделей
@@ -741,6 +766,7 @@ export default function App() {
           <section id="findings" className="block">
             <p className="eyebrow">Результат 03</p>
             <h2>Замечания</h2>
+            {resultLaw && <p>Закон закупки: {resultLaw}{modelCalled === false && status === "completed" && " · Ответ ИИ отсутствует. Доступна только базовая сверка."}</p>}
             <p className="lead">
               «Пункт или фрагмент» содержит все источники замечания. Ассистент не выносит
               вердикт по заявке и не выбирает «наиболее вероятное» значение.

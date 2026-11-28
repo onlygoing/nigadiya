@@ -34,9 +34,16 @@ DISCLAIMER = (
 )
 
 
-def _load_registry() -> dict[str, Any]:
+LAW_GUIDANCE = {
+    "44-ФЗ": "Сопоставь описание объекта, извещение и условия проекта контракта: предмет, этап, количество, сроки, приёмку и оплату. Учитывай способ закупки и применимость требования. Различай НМЦК и цену заключённого контракта.",
+    "223-ФЗ": "Сопоставь извещение, документацию и проект договора. Учитывай способ закупки и приложенное положение о закупке заказчика. Для вывода по положению цитируй его применимый пункт. Если текст положения недоступен, отметь ограничение. Не переноси требования контрактной системы автоматически.",
+}
+
+
+def _load_registry(procurement_law: str) -> dict[str, Any]:
     try:
-        return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+        return {"entries": [entry for entry in registry["entries"] if entry["code"] == procurement_law]}
     except (OSError, json.JSONDecodeError):
         return {"entries": []}
 
@@ -140,6 +147,8 @@ def create_check(
     files: list[tuple[str, bytes]],
     criteria_bytes: bytes | None = None,
     overrides: dict | None = None,
+    *,
+    procurement_law: str = "44-ФЗ",
 ) -> dict[str, Any]:
     import asyncio
 
@@ -160,7 +169,7 @@ def create_check(
         if not documents:
             raise ValueError("No readable documents in the package")
 
-        registry = _load_registry()
+        registry = _load_registry(procurement_law)
         reference = None
         example_comparison = None
         parsed_criteria = None
@@ -188,6 +197,7 @@ def create_check(
             asset_id=(overrides or {}).get("prompt_asset_id"),
             custom_prompt=(overrides or {}).get("system_prompt"),
         )
+        prompt["system_prompt"] += f"\nВыбранный закон: {procurement_law}. {LAW_GUIDANCE[procurement_law]} Используй нормативные ссылки только из реестра выбранного закона. Сверяй применимость к дате и виду закупки.\n"
         payload: dict[str, Any] | None = None
         mode = "demo"
         model_called = False
@@ -233,6 +243,7 @@ def create_check(
             model_called=model_called,
             models=models,
             privacy=privacy,
+            procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             reference=reference,
@@ -258,6 +269,7 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
@@ -271,6 +283,7 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
@@ -282,6 +295,7 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,

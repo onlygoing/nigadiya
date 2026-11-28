@@ -1,9 +1,11 @@
+export type ProcurementLaw = "44-ФЗ" | "223-ФЗ";
 export type CheckStatus = "queued" | "processing" | "completed" | "failed";
 export type ModelMode = "local" | "global" | "hybrid";
 export type PrivacyLevel = "off" | "balanced" | "strict";
 
 export interface ModelOptions {
   mode: ModelMode;
+  procurementLaw?: ProcurementLaw;
   privacyLevel: PrivacyLevel;
   globalApiKey?: string;
   globalBaseUrl?: string;
@@ -219,6 +221,8 @@ export interface ExampleComparison {
 }
 
 export interface CheckResponse {
+  modelCalled?: boolean;
+  procurementLaw?: ProcurementLaw;
   id: string;
   status: CheckStatus;
   findings?: Finding[];
@@ -371,6 +375,8 @@ export function fromBackend(value: unknown): CheckResponse {
     throw new Error(`Неизвестный статус: ${status}`);
   }
   return {
+    modelCalled: typeof item.model_called === "boolean" ? item.model_called : undefined,
+    procurementLaw: item.procurement_law === "44-ФЗ" || item.procurement_law === "223-ФЗ" ? item.procurement_law : undefined,
     id: String(item.check_id ?? item.id ?? ""),
     status,
     findings: Array.isArray(item.findings) ? item.findings.map(mapFinding) : [],
@@ -387,6 +393,7 @@ export async function submitCheck(
   const form = new FormData();
   files.forEach((file) => form.append("files", file, file.name));
   form.append("mode", options.mode);
+  form.append("procurement_law", options.procurementLaw ?? "44-ФЗ");
   form.append("privacy_level", options.privacyLevel);
   if (options.criteriaFile) form.append("criteria", options.criteriaFile, options.criteriaFile.name);
   if (options.globalApiKey) form.append("global_api_key", options.globalApiKey);

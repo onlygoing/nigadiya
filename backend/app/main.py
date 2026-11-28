@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -233,6 +234,7 @@ try:
     def post_check(
         files: list[UploadFile] = File(...),
         criteria: UploadFile | None = File(None),
+        procurement_law: Literal["44-ФЗ", "223-ФЗ"] = Form("44-ФЗ"),
         mode: str | None = Form(None),
         privacy_level: str | None = Form(None),
         local_base_url: str | None = Form(None),
@@ -265,7 +267,7 @@ try:
         }
         # Sync endpoint: FastAPI runs it in a worker thread, so create_check can
         # safely start its own event loop for the model router.
-        return create_check(uploads, criteria_bytes, overrides)
+        return create_check(uploads, criteria_bytes, overrides, procurement_law=procurement_law)
 
     @app.post("/check")
     async def check(criteria: UploadFile = File(...), files: list[UploadFile] = File(...)) -> dict:

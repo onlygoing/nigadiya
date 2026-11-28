@@ -268,3 +268,30 @@ def test_same_origin_health_endpoint():
     response = _client().get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_law_reaches_model_registry_and_saved_result(monkeypatch):
+    from app.model_router import RouterResult
+
+    prompts = []
+
+    async def capture(self, system, user):
+        prompts.append((system, user))
+        return RouterResult(payload={}, models=["local"], privacy={}, warnings=[])
+
+    monkeypatch.setattr("app.model_router.ModelRouter.analyze", capture)
+    client = _client()
+    for law, other in [("44-ФЗ", "223-ФЗ"), ("223-ФЗ", "44-ФЗ")]:
+        data = {"system_prompt": "Сверь сроки"}
+        if law == "223-ФЗ":
+            data["procurement_law"] = law
+        created = client.post("/api/checks", data=data, files=[_upload("contract.txt", CONTRACT)])
+        result = client.get(f"/api/checks/{created.json()['check_id']}").json()
+        assert result["procurement_law"] == law
+        assert result["model_called"]
+        system, user = prompts[-1]
+        assert f"Выбранный закон: {law}" in system
+        assert f'"code": "{law}"' in user
+        assert f'"code": "{other}"' not in user
+    invalid = client.post("/api/checks", data={"procurement_law": "other"}, files=[_upload("contract.txt", CONTRACT)])
+    assert invalid.status_code == 422

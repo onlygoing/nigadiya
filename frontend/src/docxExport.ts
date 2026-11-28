@@ -65,6 +65,8 @@ export async function createReportDocx(response: CheckResponse): Promise<Blob> {
       text: "Отчёт по проверке закупочных документов",
       heading: HeadingLevel.TITLE,
     }),
+    ...(response.status === "completed" && response.modelCalled === false ? [new Paragraph("Ответ ИИ отсутствует. Доступна только базовая сверка.")] : []),
+    ...(response.procurementLaw ? [new Paragraph({ text: `Закон закупки: ${response.procurementLaw}` })] : []),
     new Paragraph({ text: `Статус: ${response.status}` }),
     new Paragraph({
       text: "Дисклеймер: результаты сгенерированы ИИ и носят информационный характер. Это не юридическое заключение; итог проверяет специалист.",
