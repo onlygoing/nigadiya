@@ -138,36 +138,42 @@ def test_result_distinguishes_demo_mode_and_empty_findings():
 def test_configured_model_response_is_used_when_available(monkeypatch):
     calls = []
 
-    def fake_call(config, system_prompt, user_prompt):
-        calls.append(config)
-        return {
-            "findings": [
-                {
-                    "id": "F-MODEL",
-                    "kind": "ambiguity",
-                    "fragment": "Срок поставки: 10 рабочих дней",
-                    "what_is_wrong": "term is ambiguous",
-                    "why_it_matters": "deadline differs",
-                    "suggested_fix": "specify calendar days",
-                    "sources": [
-                        {
-                            "file_name": "contract.txt",
-                            "document_id": "contract",
-                            "document_type": "contract",
-                            "page": 1,
-                            "quote": "10 рабочих дней",
-                            "anchor": "п. 3.1",
-                        }
-                    ],
-                }
-            ],
-            "notes": [],
-            "gaps": [],
-        }
+    async def fake_analyze(self, system, user, **kwargs):
+        calls.append(kwargs)
+        from app.model_router import RouterResult
 
-    import app.model as model_module
+        return RouterResult(
+            payload={
+                "findings": [
+                    {
+                        "id": "F-MODEL",
+                        "kind": "ambiguity",
+                        "fragment": "Срок поставки: 10 рабочих дней",
+                        "what_is_wrong": "term is ambiguous",
+                        "why_it_matters": "deadline differs",
+                        "suggested_fix": "specify calendar days",
+                        "sources": [
+                            {
+                                "file_name": "contract.txt",
+                                "document_id": "contract",
+                                "document_type": "contract",
+                                "page": 1,
+                                "quote": "10 рабочих дней",
+                                "anchor": "п. 3.1",
+                            }
+                        ],
+                    }
+                ],
+                "notes": [],
+                "gaps": [],
+            },
+            models=["global"],
+            privacy={"redacted_count": 1},
+            warnings=[],
+        )
 
-    monkeypatch.setattr(model_module, "call_model", fake_call)
+    monkeypatch.setattr("app.model_router.ModelRouter.analyze", fake_analyze)
+    monkeypatch.setenv("PRECHECK_MODEL_MODE", "global")
     monkeypatch.setenv("PRECHECK_MODEL_API_KEY", "test-key")
     monkeypatch.setenv("PRECHECK_MODEL_NAME", "test-model")
 
@@ -176,10 +182,73 @@ def test_configured_model_response_is_used_when_available(monkeypatch):
         "/api/checks", files=[_upload("contract.txt", CONTRACT), _upload("spec.txt", SPEC)]
     )
     result = client.get(f"/api/checks/{created.json()['check_id']}").json()
-    assert calls, "model client must be called when configured"
+    assert calls, "model router must be called when configured"
     assert result["model_called"] is True
-    assert result["mode"] == "model"
+    assert result["mode"] == "global"
+    assert result["models"] == ["global"]
     assert any(f["id"] == "F-MODEL" for f in result["findings"])
+
+
+def test_check_response_includes_model_metadata(monkeypatch):
+    from app import checks
+    from app.model_router import RouterResult
+
+    calls = []
+
+    async def fake_analyze(self, system, user, **kwargs):
+        calls.append(kwargs)
+        return RouterResult(
+            payload={"findings": [], "notes": [], "gaps": []},
+            models=["local"],
+            privacy={"redacted_count": 1},
+            warnings=[],
+        )
+
+    monkeypatch.setattr("app.model_router.ModelRouter.analyze", fake_analyze)
+    result = checks.create_check(
+        [("contract.txt", b"page 1 text")],
+        overrides={"mode": "local", "privacy_level": "off"},
+    )
+    assert result["status"] == "completed"
+    assert result["mode"] == "local"
+    assert result["models"] == ["local"]
+    assert result["privacy"] == {"redacted_count": 1}
+
+
+def test_unreachable_models_fall_back_to_demo(monkeypatch):
+    from app import checks
+    from app.model_router import RouterResult
+
+    async def fake_analyze(self, system, user, **kwargs):
+        return RouterResult(
+            payload={},
+            models=[],
+            privacy={},
+            warnings=["Ни одна модель недоступна — демо-режим."],
+        )
+
+    monkeypatch.setattr("app.model_router.ModelRouter.analyze", fake_analyze)
+    result = checks.create_check(
+        [("contract.txt", b"page 1 text")],
+        overrides={"mode": "hybrid"},
+    )
+    assert result["status"] == "completed"
+    assert result["mode"] == "demo"
+    assert result["model_called"] is False
+    assert result["models"] == []
+    assert result["warnings"]
+
+
+def test_models_status_endpoint(monkeypatch):
+    from app.model_router import ModelRouter
+
+    async def fake_status(self):
+        return {"local": True, "global": False}
+
+    monkeypatch.setattr(ModelRouter, "status", fake_status)
+    response = _client().get("/api/models/status")
+    assert response.status_code == 200
+    assert response.json() == {"local": True, "global": False}
 
 
 def test_unknown_check_returns_readable_error():

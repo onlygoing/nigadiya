@@ -8,6 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "data" / "examples"
 
 
+@pytest.fixture(autouse=True)
+def no_real_model_calls(monkeypatch):
+    """Keep the suite offline: no global key means no external model calls."""
+    monkeypatch.setenv("PRECHECK_MODEL_MODE", "global")
+    monkeypatch.delenv("PRECHECK_MODEL_API_KEY", raising=False)
+
+
 @pytest.fixture
 def criteria_set():
     return load_criteria(EXAMPLES / "criteria-demo-01.json")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import tempfile
 from pathlib import Path
@@ -13,6 +14,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from . import storage
 from .checks import create_check, get_check
 from .export import to_json, to_markdown
+from .model_config import ModelConfig
+from .model_router import ModelRouter
 from .service import run_check
 
 app = FastAPI(title="Procurement pre-check", version="0.2.0")
@@ -29,6 +32,12 @@ app.add_middleware(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/models/status")
+def models_status() -> dict[str, bool]:
+    """Reachability of the local and global endpoints from the backend."""
+    return asyncio.run(ModelRouter(ModelConfig.from_env()).status())
 
 
 @app.get("/api/checks/{check_id}")
@@ -118,19 +127,41 @@ async def _run_upload(criteria, files, output: str) -> str:
 
 
 try:
-    from fastapi import File, UploadFile
+    from fastapi import File, Form, UploadFile
 
     @app.post("/api/checks")
-    async def post_check(
+    def post_check(
         files: list[UploadFile] = File(...),
         criteria: UploadFile | None = File(None),
+        mode: str | None = Form(None),
+        privacy_level: str | None = Form(None),
+        local_base_url: str | None = Form(None),
+        local_model: str | None = Form(None),
+        global_api_key: str | None = Form(None),
+        global_base_url: str | None = Form(None),
+        global_model: str | None = Form(None),
     ) -> dict:
         uploads = [
-            (Path(upload.filename or "document.txt").name, await upload.read())
+            (Path(upload.filename or "document.txt").name, upload.file.read())
             for upload in files
         ]
-        criteria_bytes = await criteria.read() if criteria is not None else None
-        return create_check(uploads, criteria_bytes)
+        criteria_bytes = criteria.file.read() if criteria is not None else None
+        overrides = {
+            key: value
+            for key, value in {
+                "mode": mode,
+                "privacy_level": privacy_level,
+                "local_base_url": local_base_url,
+                "local_model": local_model,
+                "global_api_key": global_api_key,
+                "global_base_url": global_base_url,
+                "global_model": global_model,
+            }.items()
+            if value is not None
+        }
+        # Sync endpoint: FastAPI runs it in a worker thread, so create_check can
+        # safely start its own event loop for the model router.
+        return create_check(uploads, criteria_bytes, overrides)
 
     @app.post("/check")
     async def check(criteria: UploadFile = File(...), files: list[UploadFile] = File(...)) -> dict:

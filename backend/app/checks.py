@@ -116,8 +116,15 @@ def _criteria_id(criteria_bytes: bytes | None) -> tuple[str | None, dict | None]
 
 
 def create_check(
-    files: list[tuple[str, bytes]], criteria_bytes: bytes | None = None
+    files: list[tuple[str, bytes]],
+    criteria_bytes: bytes | None = None,
+    overrides: dict | None = None,
 ) -> dict[str, Any]:
+    import asyncio
+
+    from .model_config import ModelConfig
+    from .model_router import ModelRouter
+
     check_id = str(uuid.uuid4())
     try:
         if not files:
@@ -129,17 +136,29 @@ def create_check(
             raise ValueError("No readable documents in the package")
 
         registry = _load_registry()
-        config = model_module.ModelConfig.from_env()
+        config = ModelConfig.from_env().with_overrides(overrides)
         payload: dict[str, Any] | None = None
         mode = "demo"
         model_called = False
-        if config is not None:
+        models: list[str] = []
+        privacy: dict[str, Any] = {"redacted_count": 0}
+        try:
             system_prompt, user_prompt = model_module.build_prompt(
                 documents, criteria, registry
             )
-            payload = model_module.call_model(config, system_prompt, user_prompt)
-            mode = "model"
-            model_called = True
+            router_result = asyncio.run(
+                ModelRouter(config).analyze(system_prompt, user_prompt)
+            )
+            payload = router_result.payload or None
+            models = router_result.models
+            privacy = router_result.privacy
+            warnings.extend(router_result.warnings)
+            if models:
+                mode = config.mode
+                model_called = True
+        except Exception as error:
+            message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+            warnings.append(f"Модель недоступна, демо-режим: {message[:200]}")
 
         analyzed = analyze_documents(documents, file_names, payload)
         checked, regulation_warnings = validate_regulations(analyzed, registry)
@@ -161,6 +180,8 @@ def create_check(
             "completed",
             mode=mode,
             model_called=model_called,
+            models=models,
+            privacy=privacy,
             criteria_set_id=criteria_id,
             pages=pages,
             findings=[finding.to_dict() for finding in findings],
