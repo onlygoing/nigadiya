@@ -11,8 +11,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import storage
-from .checks import create_check, get_check
+from . import spellcheck, storage
+from .checks import DISCLAIMER, create_check, get_check
 from .export import to_json, to_markdown
 from .model_config import ModelConfig
 from .model_router import ModelRouter
@@ -44,6 +44,28 @@ def api_health() -> dict[str, str]:
 def models_status() -> dict[str, bool]:
     """Reachability of the local and global endpoints from the backend."""
     return asyncio.run(ModelRouter(ModelConfig.from_env()).status())
+
+
+@app.post("/api/spellcheck")
+def spellcheck_text(payload: dict) -> dict:
+    """Return issue spans without changing the supplied text."""
+    text = str(payload.get("text", ""))
+    rules = (
+        spellcheck.rules_from_payload(payload["tables"])
+        if payload.get("tables")
+        else spellcheck.load_rules()
+    )
+    return {
+        "issues": spellcheck.find_issues(text, rules),
+        "text_unchanged": True,
+        "disclaimer": DISCLAIMER,
+    }
+
+
+@app.get("/api/spellcheck/evaluation")
+def spellcheck_evaluation() -> dict:
+    """Metrics on the labelled synthetic set, three runs."""
+    return spellcheck.evaluate_builtin()
 
 
 @app.get("/api/checks/{check_id}")

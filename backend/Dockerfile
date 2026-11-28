@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY data ./data
 COPY reference-sets.json ./reference-sets.json
+COPY resources ./resources
 
 RUN mkdir -p /app/data && chown -R app:app /app
 
