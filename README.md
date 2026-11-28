@@ -23,18 +23,34 @@
 
 ## Быстрый старт
 
+Linux/macOS:
+
 ```bash
-cp .env.example .env   # ключ можно оставить пустым — будет демо-режим
-docker compose up --build
+./start.sh
 ```
 
-* Сайт: http://localhost:8080
-* Проверка живости API: http://localhost:8000/health
-* Интерактивная документация API: http://localhost:8000/docs
+Windows (PowerShell):
 
-Адрес API в интерфейсе можно менять в поле **Адрес сервера**; по умолчанию
-указан `http://127.0.0.1:8000`. Публикацию порта `8000` можно убрать из Compose,
-если фронтенд проксирует `/api` в бэкенд.
+```powershell
+.\start.ps1
+```
+
+Скрипты сами создадут `.env` из `.env.example`, если его нет, и поднимут Compose.
+Ключ можно оставить пустым — тогда сервис работает в демо-режиме.
+
+* Сайт: http://localhost:8080
+* Проверка живости API: http://localhost:8080/api/health
+* Состояние моделей: http://localhost:8080/api/models/status
+* Интерактивная документация API доступна внутри сети Compose на `backend:8000/docs`
+
+Интерфейс обращается к API по тому же origin: базовый адрес `/api`, nginx
+проксирует запросы в бэкенд. Поле **Адрес сервера** позволяет указать другой
+Origin, если бэкенд запущен отдельно.
+
+Для локальной модели Ollama должна быть запущена на хосте; контейнер видит её
+по `host.docker.internal:11434`. Глобальная модель включается ключом в `.env`
+или прямо в форме на странице. Ключ из формы хранится только в памяти вкладки
+и никуда не записывается.
 
 ### Без Docker
 
@@ -123,14 +139,20 @@ python -m app.convert data/examples/DEMO-SET-01
 
 | Переменная | Назначение |
 | --- | --- |
-| `PRECHECK_MODEL_API_KEY` | Ключ глобальной модели; пусто = демо-режим |
-| `PRECHECK_MODEL_BASE_URL` | Базовый OpenAI-совместимый URL |
-| `PRECHECK_MODEL_NAME` | Имя модели |
+| `PRECHECK_MODEL_MODE` | `local`, `global` или `hybrid` (по умолчанию `hybrid`) |
+| `PRECHECK_PRIVACY_LEVEL` | `off`, `balanced` или `strict` (по умолчанию `balanced`) |
+| `PRECHECK_LOCAL_BASE_URL` | OpenAI-совместимый URL локальной модели (Ollama) |
+| `PRECHECK_LOCAL_MODEL` | Имя локальной модели (по умолчанию `qwen2.5:3b`) |
+| `PRECHECK_MODEL_API_KEY` | Ключ глобальной модели; пусто = глобальная недоступна |
+| `PRECHECK_MODEL_BASE_URL` | Базовый OpenAI-совместимый URL глобальной модели |
+| `PRECHECK_MODEL_NAME` | Имя глобальной модели |
 | `PRECHECK_DB_PATH` | Путь к SQLite (по умолчанию `data/precheck.sqlite3`) |
 
 Шаблон — [.env.example](.env.example). Файлы `.env` и `.env.*` игнорируются
-git; ключи в репозиторий не коммитятся. Без ключа ответ помечен
-`mode: "demo"`, `model_called: false`.
+git; ключи в репозиторий не коммитятся. Если ни одна модель не отвечает,
+проверка завершается в демо-режиме: `mode: "demo"`, `model_called: false`,
+`models: []`, с предупреждением в `warnings`. В гибридном режиме глобальная
+модель получает только текст после маскирования реквизитов.
 
 ## CI/CD
 
