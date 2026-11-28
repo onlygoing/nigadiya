@@ -71,7 +71,7 @@ export default function App() {
   const [files, setFiles] = useState<File[]>([]);
   const [demoMode, setDemoMode] = useState(true);
   const [scenario, setScenario] = useState<DemoScenario>("gis");
-  const [apiBase, setApiBase] = useState("http://localhost:8000");
+  const [apiBase, setApiBase] = useState("http://127.0.0.1:8000");
   const [status, setStatus] = useState<CheckStatus | "idle">("idle");
   const [checkId, setCheckId] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);

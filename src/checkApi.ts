@@ -80,6 +80,88 @@ export function wait(ms: number) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 }
 
+interface BackendSource {
+  file_name?: string;
+  file?: string;
+  location?: string;
+  anchor?: string;
+  page?: number;
+  quote?: string;
+  verified?: boolean;
+}
+
+interface BackendFinding {
+  fragment?: string;
+  what_is_wrong?: string;
+  issue?: string;
+  why_it_matters?: string;
+  reason?: string;
+  suggested_fix?: string;
+  suggestion?: string;
+  sources?: BackendSource[];
+  analogs?: Analog[];
+  analog?: { note?: string; title?: string; url?: string } | null;
+}
+
+function mapSource(source: BackendSource): Source | null {
+  // The backend marks unverified quotes; they must never be shown as evidence.
+  if (!source || source.verified === false) return null;
+  const location = source.anchor
+    ? String(source.anchor)
+    : source.page
+      ? `стр. ${source.page}`
+      : String(source.location ?? "—");
+  return {
+    file: String(source.file_name ?? source.file ?? "документ"),
+    location,
+    quote: String(source.quote ?? ""),
+  };
+}
+
+function mapFinding(finding: BackendFinding): Finding {
+  const sources = (finding.sources ?? [])
+    .map(mapSource)
+    .filter((item): item is Source => item !== null);
+  const analogs: Analog[] = Array.isArray(finding.analogs)
+    ? finding.analogs
+    : finding.analog
+      ? [
+          {
+            title: String(finding.analog.title ?? "Аналог из практики"),
+            explanation: String(finding.analog.note ?? ""),
+            url: finding.analog.url,
+          },
+        ]
+      : [];
+  return {
+    issue: String(finding.what_is_wrong ?? finding.issue ?? ""),
+    reason: String(finding.why_it_matters ?? finding.reason ?? ""),
+    suggestion: String(finding.suggested_fix ?? finding.suggestion ?? ""),
+    sources,
+    analogs,
+  };
+}
+
+/** Convert the fixed backend response into the shape used by the interface. */
+export function fromBackend(value: unknown): CheckResponse {
+  const item = value as Record<string, unknown> & {
+    findings?: BackendFinding[];
+  };
+  if (!item || typeof item.status !== "string") {
+    throw new Error("Некорректный ответ сервера: нет status");
+  }
+  const status = item.status as CheckStatus;
+  if (!["queued", "processing", "completed", "failed"].includes(status)) {
+    throw new Error(`Неизвестный статус: ${status}`);
+  }
+  return {
+    id: String(item.check_id ?? item.id ?? ""),
+    status,
+    findings: Array.isArray(item.findings) ? item.findings.map(mapFinding) : [],
+    error: item.error ? String(item.error) : undefined,
+  };
+}
+
 export async function submitCheck(
   base: string,
   files: File[],
@@ -90,12 +172,18 @@ export async function submitCheck(
     method: "POST",
     body: form,
   });
-  if (response.status !== 202) {
+  // The fixed backend answers 200 with check_id; older drafts used 202/id.
+  if (response.status !== 200 && response.status !== 202) {
     throw new Error(`POST /api/checks вернул ${response.status}`);
   }
-  const created = (await response.json()) as { id: string; status?: string };
-  if (!created.id) throw new Error("В ответе нет поля id");
-  return { id: created.id, status: "queued" };
+  const created = (await response.json()) as Record<string, unknown>;
+  const id = String(created.check_id ?? created.id ?? "");
+  if (!id) throw new Error("В ответе нет check_id");
+  const rawStatus = String(created.status ?? "queued");
+  const status = (["queued", "processing", "completed", "failed"].includes(rawStatus)
+    ? rawStatus
+    : "queued") as CheckStatus;
+  return { id, status };
 }
 
 export async function getCheck(base: string, id: string): Promise<CheckResponse> {
@@ -103,27 +191,13 @@ export async function getCheck(base: string, id: string): Promise<CheckResponse>
     `${base.replace(/\/$/, "")}/api/checks/${encodeURIComponent(id)}`,
   );
   if (!response.ok) {
-    throw new Error(`GET /api/checks/${id} вернул ${response.status}`);
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error ?? `GET /api/checks/${id} вернул ${response.status}`);
   }
-  return (await response.json()) as CheckResponse;
+  return fromBackend(await response.json());
 }
 
-export function normalizeResponse(value: unknown): CheckResponse {
-  const item = value as Partial<CheckResponse>;
-  if (!item || typeof item.status !== "string") {
-    throw new Error("Некорректный ответ сервера: нет status");
-  }
-  const status = item.status as CheckStatus;
-  if (!["queued", "processing", "completed", "failed"].includes(status)) {
-    throw new Error(`Неизвестный статус: ${status}`);
-  }
-  return {
-    id: String(item.id ?? ""),
-    status,
-    findings: Array.isArray(item.findings) ? item.findings : [],
-    error: item.error ? String(item.error) : undefined,
-  };
-}
+export const normalizeResponse = fromBackend;
 
 export function findingText(finding: Finding): string {
   const sources = finding.sources
