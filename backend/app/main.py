@@ -8,11 +8,11 @@ import os
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
-from . import prompt_assets, spellcheck, storage
+from . import chat, prompt_assets, spellcheck, storage
 from .checks import DISCLAIMER, create_check, get_check
 from .export import to_json, to_markdown
 from .model_config import ModelConfig
@@ -77,6 +77,45 @@ def prompt_detail(prompt_id: str) -> dict:
 
         raise HTTPException(status_code=404, detail="prompt asset not found")
     return asset
+
+
+@app.get("/api/chat")
+def chat_list() -> list[dict]:
+    """Messages in the shared buyer-supplier thread."""
+    return chat.list_messages()
+
+
+@app.post("/api/chat/text")
+def chat_send_text(payload: dict) -> dict:
+    """Post a short text message as one of the two roles."""
+    try:
+        return chat.add_text(str(payload.get("sender_role", "")), str(payload.get("text", "")))
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/api/chat/contract")
+def chat_send_contract(
+    sender_role: str = Form(...),
+    text: str = Form(""),
+    file: UploadFile = File(...),
+) -> dict:
+    """Attach a contract file to the shared thread."""
+    try:
+        return chat.add_contract(
+            sender_role, text, file.filename or "contract", file.file.read()
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/chat/contract/{message_id}")
+def chat_download_contract(message_id: str):
+    """Download an attached contract by its message id."""
+    path = chat.contract_path(message_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="contract not found")
+    return FileResponse(path, filename=path.name.split("-", 1)[-1])
 
 
 @app.post("/api/spellcheck")

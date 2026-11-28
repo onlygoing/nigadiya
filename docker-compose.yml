@@ -15,6 +15,7 @@ services:
       PRECHECK_MODEL_NAME: ${PRECHECK_MODEL_NAME:-gpt-4o-mini}
       PRECHECK_CORS_ORIGINS: ${PRECHECK_CORS_ORIGINS:-}
       PRECHECK_DB_PATH: /app/data/precheck.sqlite3
+      PRECHECK_CHAT_DB_PATH: /app/data/chat.sqlite3
     volumes:
       - backend-data:/app/data
     extra_hosts:

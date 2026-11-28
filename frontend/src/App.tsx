@@ -6,16 +6,22 @@ import {
   demoResponse,
   findingText,
   checkSpelling,
+  downloadChatContract,
+  getChatMessages,
   getCheck,
   getModelsStatus,
   getPromptAssets,
   getSpellingMetrics,
   normalizeResponse,
+  sendChatContract,
+  sendChatText,
   submitCheck,
   wait,
 } from "./checkApi";
 import type {
   Analog,
+  ChatMessage,
+  ChatRole,
   CheckResponse,
   CheckStatus,
   DemoScenario,
@@ -38,6 +44,7 @@ type Section =
   | "examples"
   | "spelling"
   | "prompts"
+  | "chat"
   | "export";
 
 const SECTIONS: { id: Section; number: string; label: string; hint: string }[] = [
@@ -47,7 +54,8 @@ const SECTIONS: { id: Section; number: string; label: string; hint: string }[] =
   { id: "examples", number: "04", label: "Примеры", hint: "сверка с образцами" },
   { id: "spelling", number: "05", label: "Правописание", hint: "проверка писем" },
   { id: "prompts", number: "06", label: "Промпт", hint: "роль модели" },
-  { id: "export", number: "07", label: "Экспорт", hint: "отчёт" },
+  { id: "chat", number: "07", label: "Переписка", hint: "закупщик и поставщик" },
+  { id: "export", number: "08", label: "Экспорт", hint: "отчёт" },
 ];
 
 const SPELLING_KIND_LABEL: Record<string, string> = {
@@ -162,10 +170,16 @@ export default function App() {
   const [systemPrompt, setSystemPrompt] = useState("");
   const [promptEdited, setPromptEdited] = useState(false);
   const [promptNotice, setPromptNotice] = useState("");
+  const [chatRole, setChatRole] = useState<ChatRole>("buyer");
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatText, setChatText] = useState("");
+  const [chatFile, setChatFile] = useState<File | null>(null);
+  const [chatNotice, setChatNotice] = useState("");
   const [dragging, setDragging] = useState(false);
   const runRef = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const criteriaInput = useRef<HTMLInputElement>(null);
+  const chatFileInput = useRef<HTMLInputElement>(null);
 
   const activeScenario = DEMO_SCENARIOS.find((item) => item.id === scenario)!;
   const stepOrder: CheckStatus[] = ["queued", "processing", "completed"];
@@ -215,6 +229,16 @@ export default function App() {
       })
       .catch(() => {
         if (!cancelled) setPromptNotice("Не удалось загрузить пресеты промпта.");
+      });
+    return () => { cancelled = true; };
+  }, [apiBase]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getChatMessages(apiBase)
+      .then((next) => { if (!cancelled) setChatMessages(next); })
+      .catch(() => {
+        if (!cancelled) setChatNotice("Не удалось загрузить переписку.");
       });
     return () => { cancelled = true; };
   }, [apiBase]);
@@ -401,6 +425,34 @@ export default function App() {
       setSpellingNotice("Метрики получены.");
     } catch (cause) {
       setSpellingNotice((cause as Error).message);
+    }
+  }
+
+  async function sendChat() {
+    if (!chatText.trim() && !chatFile) {
+      setChatNotice("Введите сообщение или приложите контракт.");
+      return;
+    }
+    setChatNotice("Отправляем…");
+    try {
+      const created = chatFile
+        ? await sendChatContract(apiBase, chatRole, chatText.trim(), chatFile)
+        : await sendChatText(apiBase, chatRole, chatText.trim());
+      setChatMessages((prev) => [...prev, created]);
+      setChatText("");
+      setChatFile(null);
+      setChatNotice("Сообщение отправлено.");
+    } catch (cause) {
+      setChatNotice((cause as Error).message);
+    }
+  }
+
+  async function downloadContract(id: string) {
+    try {
+      await downloadChatContract(apiBase, id);
+      setChatNotice("Контракт скачан.");
+    } catch (cause) {
+      setChatNotice((cause as Error).message);
     }
   }
 
@@ -956,8 +1008,89 @@ export default function App() {
             </div>
           </section>
 
-          <section id="export" className="block">
+          <section id="chat" className="block">
             <p className="eyebrow">Результат 07</p>
+            <h2>Переписка закупщика и поставщика</h2>
+            <p className="lead">
+              Лёгкие сообщения и обмен контрактами в одном локальном треде.
+              Кто пишет — выбираете переключателем роли.
+            </p>
+            <div className="chat-roles" role="group" aria-label="Роль отправителя">
+              <button
+                className={chatRole === "buyer" ? "is-active" : ""}
+                onClick={() => setChatRole("buyer")}
+              >
+                Закупщик
+              </button>
+              <button
+                className={chatRole === "supplier" ? "is-active" : ""}
+                onClick={() => setChatRole("supplier")}
+              >
+                Поставщик
+              </button>
+            </div>
+            <div className="chat-log" role="log" aria-live="polite">
+              {chatMessages.length ? (
+                chatMessages.map((message) => (
+                  <article
+                    key={message.id}
+                    className={`chat-message ${message.sender_role === chatRole ? "is-mine" : ""}`}
+                  >
+                    <div className="chat-meta">
+                      <b>{message.sender_role === "buyer" ? "Закупщик" : "Поставщик"}</b>
+                      <span>{new Date(message.created_at).toLocaleString("ru-RU")}</span>
+                    </div>
+                    {message.text && <p>{message.text}</p>}
+                    {message.kind === "contract" && (
+                      <button
+                        className="link-button"
+                        onClick={() => downloadContract(message.id)}
+                      >
+                        Контракт: {message.file_name} ({Math.max(1, Math.ceil(message.size / 1024))} КБ)
+                      </button>
+                    )}
+                  </article>
+                ))
+              ) : (
+                <div className="empty-box">
+                  <b>Сообщений пока нет</b>
+                  <p className="muted">Напишите первое сообщение или приложите контракт.</p>
+                </div>
+              )}
+            </div>
+            <div className="chat-compose">
+              <textarea
+                aria-label="Текст сообщения"
+                placeholder="Короткое сообщение…"
+                value={chatText}
+                onChange={(event) => setChatText(event.target.value)}
+                rows={3}
+              />
+              <div className="action-row">
+                <input
+                  ref={chatFileInput}
+                  type="file"
+                  accept=".pdf,.docx,.xlsx,.txt,.md,.html,.htm,.xml"
+                  onChange={(event) => {
+                    setChatFile(event.target.files?.[0] ?? null);
+                    event.target.value = "";
+                  }}
+                  hidden
+                />
+                <button className="ghost-button" onClick={() => chatFileInput.current?.click()}>
+                  Приложить контракт
+                </button>
+                {chatFile && (
+                  <span className="muted">Выбран: {chatFile.name}</span>
+                )}
+                <button className="primary-button" onClick={sendChat}>Отправить</button>
+              </div>
+              <p className="muted" role="note" aria-live="polite">{chatNotice}</p>
+            </div>
+          </section>
+
+          <section id="export" className="block">
+            <p className="eyebrow">Результат 08</p>
             <h2>Экспорт отчёта</h2>
             <p className="lead">Отчёт сохраняет статус, замечания, цитаты и связи с аналогами в Word.</p>
             <div className="action-row">

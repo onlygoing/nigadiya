@@ -42,6 +42,19 @@ export interface SpellingResponse {
   disclaimer: string;
 }
 
+export type ChatRole = "buyer" | "supplier";
+
+export interface ChatMessage {
+  id: string;
+  thread_id: string;
+  sender_role: ChatRole;
+  kind: "text" | "contract";
+  text: string;
+  file_name: string | null;
+  size: number;
+  created_at: string;
+}
+
 export interface SpellingMetrics {
   runs: number;
   letters: number;
@@ -69,6 +82,57 @@ export async function getPromptAssets(base: string): Promise<PromptAsset[]> {
   const response = await fetch(`${apiRoot(base)}/prompts`);
   if (!response.ok) throw new Error(`Сервис промптов вернул ошибку ${response.status}`);
   return response.json();
+}
+
+export async function getChatMessages(base: string): Promise<ChatMessage[]> {
+  const response = await fetch(`${apiRoot(base)}/chat`);
+  if (!response.ok) throw new Error(`Сервис переписки вернул ошибку ${response.status}`);
+  return response.json();
+}
+
+export async function sendChatText(
+  base: string,
+  role: ChatRole,
+  text: string,
+): Promise<ChatMessage> {
+  const response = await fetch(`${apiRoot(base)}/chat/text`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sender_role: role, text }),
+  });
+  if (!response.ok) throw new Error(`Не удалось отправить сообщение: ${response.status}`);
+  return response.json();
+}
+
+export async function sendChatContract(
+  base: string,
+  role: ChatRole,
+  text: string,
+  file: File,
+): Promise<ChatMessage> {
+  const form = new FormData();
+  form.append("sender_role", role);
+  form.append("text", text);
+  form.append("file", file, file.name);
+  const response = await fetch(`${apiRoot(base)}/chat/contract`, {
+    method: "POST",
+    body: form,
+  });
+  if (!response.ok) throw new Error(`Не удалось отправить контракт: ${response.status}`);
+  return response.json();
+}
+
+export async function downloadChatContract(base: string, id: string): Promise<void> {
+  const response = await fetch(`${apiRoot(base)}/chat/contract/${encodeURIComponent(id)}`);
+  if (!response.ok) throw new Error(`Не удалось скачать контракт: ${response.status}`);
+  const blob = await response.blob();
+  const name = response.headers.get("content-disposition")?.match(/filename="?([^";]+)"?/)?.[1] ?? "contract";
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export async function checkSpelling(

@@ -210,6 +210,26 @@ python -m app.prompt_assets show lawyer
 Результат проверки содержит метаданные `prompt` с id, названием и итоговым
 текстом промпта. CLI и пресеты описаны в [контракте API](backend/docs/api.md).
 
+## Переписка закупщика и поставщика
+
+Локальный тред `demo-thread` хранится в SQLite (`PRECHECK_CHAT_DB_PATH`,
+по умолчанию `data/chat.sqlite3`). Переключатель роли в интерфейсе меняет
+только отправителя следующего сообщения — отдельные аккаунты и авторизация
+не используются. Поддерживаются короткие текстовые сообщения и вложения
+контрактов; файлы пишутся в `data/chat/demo-thread` внутри тома
+`backend-data`, а в списке сообщений остаются имя, размер и дата. Сообщения
+не редактируются и не удаляются.
+
+```bash
+curl -s http://127.0.0.1:8080/api/chat
+curl -s -X POST http://127.0.0.1:8080/api/chat/text \
+  -H 'Content-Type: application/json' \
+  -d '{"sender_role":"buyer","text":"Прошу уточнить срок поставки."}'
+curl -s -X POST http://127.0.0.1:8080/api/chat/contract \
+  -F 'sender_role=supplier' -F 'text=Проект контракта' \
+  -F 'file=@backend/data/examples/DEMO-SET-01/contract.txt'
+```
+
 ## HTTP API
 
 | Метод | Путь | Назначение |
@@ -218,6 +238,10 @@ python -m app.prompt_assets show lawyer
 | `GET` | `/api/models/status` | Доступность локальной и глобальной моделей |
 | `GET` | `/api/prompts` | Список пресетов системного промпта |
 | `GET` | `/api/prompts/{prompt_id}` | Один пресет по идентификатору |
+| `GET` | `/api/chat` | Сообщения треда `demo-thread` |
+| `POST` | `/api/chat/text` | Текстовое сообщение от `buyer` или `supplier` |
+| `POST` | `/api/chat/contract` | Сообщение с вложением контракта |
+| `GET` | `/api/chat/contract/{message_id}` | Скачать вложенный контракт |
 | `POST` | `/api/spellcheck` | Замечания по тексту письма; исходник не меняется |
 | `GET` | `/api/spellcheck/evaluation` | Precision/recall/F1 и медиана времени, 3 прогона |
 | `POST` | `/api/checks` | Создать проверку: `files` (повторяется), `criteria`, `prompt_asset_id`, `system_prompt`, переопределения моделей |
@@ -285,6 +309,7 @@ python -m app.convert data/examples/DEMO-SET-01
 | `PRECHECK_MODEL_NAME` | Имя глобальной модели |
 | `PRECHECK_DB_PATH` | Путь к SQLite результатов проверок (по умолчанию `data/precheck.sqlite3`) |
 | `PRECHECK_REFERENCE_DB_PATH` | Путь к SQLite эталонов (по умолчанию `data/reference.sqlite3`) |
+| `PRECHECK_CHAT_DB_PATH` | Путь к SQLite переписки (по умолчанию `data/chat.sqlite3`) |
 | `PRECHECK_CORS_ORIGINS` | Comma-separated список origins; по умолчанию локальные 8000/8080/5173 и `null` |
 
 Шаблон — [.env.example](.env.example). Файлы `.env` и `.env.*` игнорируются
@@ -308,7 +333,7 @@ git; ключи в репозиторий не коммитятся. Если н
 
 Проверки запускались локально 29 ноября 2026 года:
 
-* `python -m pytest -q` в `backend/` — **105 passed** (Python 3.14.9).
+* `python -m pytest -q` в `backend/` — **110 passed** (Python 3.14.9).
 * `npm ci && npm run build` в `frontend/` — успешно (Node 22.23.2, Vite 5.4).
 * `python -m app.reference_db init/list/show` — база эталонов создаётся и
   читается; сверка демо-пакета даёт `match`, `mismatch` и `conflict` с источниками.
