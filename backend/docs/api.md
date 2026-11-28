@@ -34,6 +34,8 @@ uvicorn app.main:app --reload
 |---|---|---|---|
 | `files` | да | файл, повторяется | Документы проверки. Каждый файл добавляется отдельным полем с тем же именем. |
 | `criteria` | нет | файл (UploadFile) | JSON набора критериев, отправленный multipart-частью, например `criteria.json`. Если поле отсутствует, `criteria_set_id` в результате будет `null`. |
+| `prompt_asset_id` | нет | string | Идентификатор пресета системного промпта из `/api/prompts`. |
+| `system_prompt` | нет | string | Отредактированный в интерфейсе системный промпт. Имеет приоритет над `prompt_asset_id`; обязательные правила добавляются поверх. |
 
 Ответ `200` (гарантированный минимум):
 
@@ -73,6 +75,7 @@ uvicorn app.main:app --reload
   "gaps": [],
   "criteria_set_id": "criteria-demo-01",
   "reference": null,
+  "example_comparison": null,
   "disclaimer": "Результаты сгенерированы ИИ и носят информационный характер. Они не являются юридическим заключением и не заменяют проверку специалистом.",
   "error": null
 }
@@ -92,6 +95,7 @@ uvicorn app.main:app --reload
 | `error` | string или `null` | Причина неудачи; заполнен при `failed`. |
 | `criteria_set_id` | string или `null` | `criteria_set_id` из переданного JSON; `null`, если критерии не загружались. |
 | `reference` | object или `null` | Сверка с эталонами из SQLite. `null`, если для набора критериев нет эталона. Поля: `criteria_set_id`, `title`, `status`, `summary`, `checks[]`. |
+| `example_comparison` | object или `null` | Сверка загруженных документов между собой и с архивом готовых примеров. `null`, если критерии не загружены. Поля: `status`, `archive`, `examples_count`, `observations[]`, `discrepancies[]`, `disclaimer`. |
 | `disclaimer` | string | Предупреждение, что результат сгенерирован ИИ и не является юридическим заключением. Дублируется в интерфейсе и экспорте. |
 
 Неизвестный `check_id` даёт `404`:
@@ -103,6 +107,27 @@ uvicorn app.main:app --reload
 Практика опроса: после `POST` возьмите `check_id`, запросите `GET` и читайте
 результат. `completed` и `failed` — конечные состояния; если реализация вернёт
 промежуточный статус, повторяйте `GET` с паузой, пока статус не станет конечным.
+
+### 3.1. Сверка с готовыми примерами
+
+`example_comparison` строится детерминированно, без вызова модели. Архив
+`backend/resources/examples/contracts.zip` содержит справочные образцы.
+Сервис сначала ищет расхождения между загруженными документами, затем сравнивает
+те же роли с каждым примером и возвращает все несовпадения с источниками.
+
+`discrepancies[]` содержит `kind`, `criterion_id`, `title`, `role`, `detail` и
+`sources[]`. Возможные `kind`:
+
+* `missing_in_uploaded_package` — факт не найден в загруженном комплекте;
+* `conflict_between_uploaded_documents` — в комплекте указаны разные значения;
+* `different_from_example` — значение отличается от значения в примере.
+
+Каждый элемент `sources[]` — это `origin` (`uploaded` или `example`), `role`,
+`value`, `unit` и `source` с `document_id`, `document_type`, `page`, `fragment`.
+Пример не является нормативным документом; это следует из `disclaimer`.
+
+CLI: `python -m app.example_corpus list` и
+`python -m app.example_corpus compare --criteria <file> <files|dir>`.
 
 ## 4. Структура замечания (`findings[]`)
 
@@ -223,15 +248,17 @@ uvicorn app.main:app --reload
 
 Четыре пресета: `procurement-officer` (специалист по закупкам), `lawyer`
 (юрист), `technical-specialist` (технический специалист), `editor` (редактор).
-В интерфейсе выбранная роль только отображается: поле `system_prompt` доступно
-для чтения и не отправляется как пользовательский промпт.
+В интерфейсе роль можно выбрать, а текст системного промпта — отредактировать
+прямо на странице. Кнопка «Вернуть пресет» восстанавливает исходный текст.
 
 Чтобы применить роль при создании проверки, передайте в `POST /api/checks`
-Form-поле `prompt_asset_id`. Поле `system_prompt` принимается для обратной
-совместимости; обязательные правила верификации добавляются поверх любого
-промпта и не отключаются. Результат `GET /api/checks/{check_id}` содержит
-объект `prompt` с полями `asset_id`, `label` и `system_prompt`, чтобы было
-видно, под каким промптом получен ответ модели.
+Form-поле `prompt_asset_id`. Отредактированный текст отправляется полем
+`system_prompt` и имеет приоритет над пресетом. Обязательные правила
+верификации цитат, сверки между документами и с примерами, а также запрет
+итоговых суждений добавляются поверх любого промпта и не отключаются.
+Результат `GET /api/checks/{check_id}` содержит объект `prompt` с полями
+`asset_id`, `label` и `system_prompt`, чтобы было видно, под каким промптом
+получен ответ модели.
 
 CLI: `python -m app.prompt_assets list` и
 `python -m app.prompt_assets show <id>`.
@@ -263,7 +290,7 @@ $env:PRECHECK_MODEL_NAME = "<имя модели>"
 
 ## 8. Поддерживаемые форматы
 
-`.txt`, `.md`, `.docx`, `.xlsx`, `.pdf`. Разрывы страниц: `\f` в тексте/PDF,
+`.txt`, `.md`, `.docx`, `.xlsx`, `.pdf`, `.html`, `.htm`, `.xml`. Разрывы страниц: `\f` в тексте/PDF,
 маркеры `--- page N ---`, листы электронной таблицы. Дополнительно пакет может
 содержать `manifest.json` с записями `{"file", "id", "type"}`.
 

@@ -48,6 +48,15 @@ def _read_text(path: Path) -> str:
 
         reader = PdfReader(str(path))
         return "\f".join(page.extract_text() or "" for page in reader.pages)
+    if suffix in {".html", ".htm", ".xml"}:
+        from html import unescape
+
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        without_scripts = re.sub(
+            r"<(script|style)\b[^>]*>.*?</\1>", " ", raw, flags=re.IGNORECASE | re.DOTALL
+        )
+        text = re.sub(r"<[^>]+>", " ", without_scripts)
+        return unescape(text)
     raise ValueError(f"unsupported document format: {suffix}")
 
 

@@ -112,10 +112,41 @@ export interface Finding {
   analogs: Analog[];
 }
 
+export interface ExampleFact {
+  origin: string;
+  role: string;
+  value: number;
+  unit: string;
+  source: {
+    document_id: string;
+    document_type: string;
+    page: number;
+    fragment: string;
+  };
+}
+
+export interface ExampleDiscrepancy {
+  kind: string;
+  criterion_id: string;
+  title: string;
+  role: string;
+  detail: string;
+  sources: ExampleFact[];
+}
+
+export interface ExampleComparison {
+  status: string;
+  archive: string;
+  examples_count: number;
+  discrepancies: ExampleDiscrepancy[];
+  disclaimer: string;
+}
+
 export interface CheckResponse {
   id: string;
   status: CheckStatus;
   findings?: Finding[];
+  example_comparison?: ExampleComparison;
   error?: string;
 }
 
@@ -237,6 +268,7 @@ function mapFinding(finding: BackendFinding): Finding {
 export function fromBackend(value: unknown): CheckResponse {
   const item = value as Record<string, unknown> & {
     findings?: BackendFinding[];
+    example_comparison?: ExampleComparison;
   };
   if (!item || typeof item.status !== "string") {
     throw new Error("Некорректный ответ сервера: нет status");
@@ -249,6 +281,7 @@ export function fromBackend(value: unknown): CheckResponse {
     id: String(item.check_id ?? item.id ?? ""),
     status,
     findings: Array.isArray(item.findings) ? item.findings.map(mapFinding) : [],
+    example_comparison: item.example_comparison,
     error: item.error ? String(item.error) : undefined,
   };
 }

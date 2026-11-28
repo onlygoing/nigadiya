@@ -10,13 +10,23 @@ from pathlib import Path
 from typing import Any
 
 from . import analogs as analogs_module
-from . import model as model_module
+from . import example_corpus, model as model_module
 from . import prompt_assets, reference_db, storage
+from .criteria import parse_criteria
 from .documents import infer_document_type, split_pages, _read_text
 from .findings import analyze_documents, validate_regulations, verify_quotes
 from .models import Document
 
-SUPPORTED_SUFFIXES = (".txt", ".md", ".docx", ".xlsx", ".pdf")
+SUPPORTED_SUFFIXES = (
+    ".txt",
+    ".md",
+    ".docx",
+    ".xlsx",
+    ".pdf",
+    ".html",
+    ".htm",
+    ".xml",
+)
 REGISTRY_PATH = Path(__file__).resolve().parent.parent / "data" / "normative-registry.json"
 DISCLAIMER = (
     "Результаты сгенерированы ИИ и носят информационный характер. "
@@ -52,6 +62,7 @@ def _result(
         "notes": [],
         "gaps": [],
         "reference": None,
+        "example_comparison": None,
         "disclaimer": DISCLAIMER,
         "error": error,
     }
@@ -143,12 +154,27 @@ def create_check(
 
         registry = _load_registry()
         reference = None
+        example_comparison = None
+        parsed_criteria = None
         if criteria is not None:
             try:
                 reference = reference_db.compare_check(criteria, documents)
             except Exception as error:
                 message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
                 warnings.append(f"Эталонная сверка недоступна: {message[:200]}")
+            try:
+                parsed_criteria = parse_criteria(criteria)
+            except Exception as error:
+                message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+                warnings.append(f"Критерии для сверки с примерами не прочитаны: {message[:200]}")
+        if parsed_criteria is not None:
+            try:
+                example_comparison = example_corpus.compare_with_examples(
+                    documents, parsed_criteria
+                )
+            except Exception as error:
+                message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+                warnings.append(f"Сверка с примерами недоступна: {message[:200]}")
         config = ModelConfig.from_env().with_overrides(overrides)
         prompt = prompt_assets.resolve_system_prompt(
             asset_id=(overrides or {}).get("prompt_asset_id"),
@@ -202,6 +228,7 @@ def create_check(
             criteria_set_id=criteria_id,
             prompt=prompt,
             reference=reference,
+            example_comparison=example_comparison,
             pages=pages,
             findings=[finding.to_dict() for finding in findings],
             documents=[

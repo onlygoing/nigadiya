@@ -19,6 +19,7 @@ import type {
   CheckResponse,
   CheckStatus,
   DemoScenario,
+  ExampleComparison,
   Finding,
   ModelMode,
   ModelsStatus,
@@ -30,15 +31,23 @@ import type {
 } from "./checkApi";
 import { createReportDocx } from "./docxExport";
 
-type Section = "upload" | "status" | "findings" | "spelling" | "prompts" | "export";
+type Section =
+  | "upload"
+  | "status"
+  | "findings"
+  | "examples"
+  | "spelling"
+  | "prompts"
+  | "export";
 
 const SECTIONS: { id: Section; number: string; label: string; hint: string }[] = [
   { id: "upload", number: "01", label: "Загрузка", hint: "комплект документов" },
   { id: "status", number: "02", label: "Проверка", hint: "состояние запроса" },
   { id: "findings", number: "03", label: "Замечания", hint: "таблица расхождений" },
-  { id: "spelling", number: "04", label: "Правописание", hint: "проверка писем" },
-  { id: "prompts", number: "05", label: "Промпт", hint: "роль модели" },
-  { id: "export", number: "06", label: "Экспорт", hint: "отчёт" },
+  { id: "examples", number: "04", label: "Примеры", hint: "сверка с образцами" },
+  { id: "spelling", number: "05", label: "Правописание", hint: "проверка писем" },
+  { id: "prompts", number: "06", label: "Промпт", hint: "роль модели" },
+  { id: "export", number: "07", label: "Экспорт", hint: "отчёт" },
 ];
 
 const SPELLING_KIND_LABEL: Record<string, string> = {
@@ -121,6 +130,8 @@ export default function App() {
   const [status, setStatus] = useState<CheckStatus | "idle">("idle");
   const [checkId, setCheckId] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [exampleComparison, setExampleComparison] =
+    useState<ExampleComparison | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [source, setSource] = useState<Source | null>(null);
@@ -147,9 +158,10 @@ export default function App() {
       id: checkId ?? "",
       status: status === "idle" ? "queued" : status,
       findings,
+      example_comparison: exampleComparison ?? undefined,
       error: error ?? undefined,
     }),
-    [checkId, status, findings, error],
+    [checkId, status, findings, exampleComparison, error],
   );
 
   useEffect(() => {
@@ -220,6 +232,7 @@ export default function App() {
   function apply(next: CheckResponse) {
     setStatus(next.status);
     setFindings(Array.isArray(next.findings) ? next.findings : []);
+    setExampleComparison(next.example_comparison ?? null);
     setError(next.error ?? null);
     if (next.status === "completed") {
       setNotice(
@@ -260,6 +273,7 @@ export default function App() {
     const run = ++runRef.current;
     setError(null);
     setFindings([]);
+    setExampleComparison(null);
     setNotice("");
     setCheckId(null);
     setStatus("queued");
@@ -280,6 +294,7 @@ export default function App() {
           globalBaseUrl,
           globalModel,
           promptAssetId: promptAssetId || undefined,
+          systemPrompt: systemPrompt || undefined,
         });
         if (runRef.current !== run) return;
         setCheckId(created.id);
@@ -307,6 +322,7 @@ export default function App() {
     setStatus("idle");
     setCheckId(null);
     setFindings([]);
+    setExampleComparison(null);
     setError(null);
     setNotice("");
   }
@@ -695,8 +711,72 @@ export default function App() {
             )}
           </section>
 
-          <section id="spelling" className="block">
+          <section id="examples" className="block">
             <p className="eyebrow">Результат 04</p>
+            <h2>Сверка с готовыми примерами</h2>
+            <p className="lead">
+              Сначала значения сверяются между загруженными документами, затем —
+              с готовыми примерами из архива. Все расхождения показываются с источниками.
+            </p>
+            {status === "completed" && exampleComparison ? (
+              <>
+                <p className="muted">
+                  Примеров: {exampleComparison.examples_count}. Статус: {exampleComparison.status}.
+                </p>
+                {exampleComparison.discrepancies.length ? (
+                  <div className="table-wrap">
+                    <table className="findings-table">
+                      <thead>
+                        <tr>
+                          <th>Критерий</th>
+                          <th>Проверка</th>
+                          <th>Что расходится</th>
+                          <th>Источники</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {exampleComparison.discrepancies.map((item, index) => (
+                          <tr key={`${item.criterion_id}-${item.role}-${index}`}>
+                            <td><b>{item.criterion_id}</b><br />{item.title}</td>
+                            <td>{item.role}</td>
+                            <td>{item.detail}</td>
+                            <td>
+                              {item.sources.length ? (
+                                <div className="source-list">
+                                  {item.sources.map((fact, sourceIndex) => (
+                                    <div key={`${fact.source.document_id}-${sourceIndex}`}>
+                                      <b>{fact.source.document_id}</b>
+                                      <span>стр. {fact.source.page} · {fact.unit}</span>
+                                      <em>«{fact.source.fragment}»</em>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="muted">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="empty-box">
+                    <b>Расхождений с примерами нет</b>
+                    <p className="muted">{exampleComparison.disclaimer}</p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="empty-box">
+                <b>Сверка появится после проверки</b>
+                <p className="muted">Загрузите комплект с критериями и запустите проверку.</p>
+              </div>
+            )}
+          </section>
+
+          <section id="spelling" className="block">
+            <p className="eyebrow">Результат 05</p>
             <h2>Проверка правописания</h2>
             <p className="lead">
               Сервис показывает ошибки и вариант исправления рядом с оригиналом.
@@ -758,7 +838,7 @@ export default function App() {
             <h2>Системный промпт</h2>
             <p className="lead">
               Выберите роль модели — готовый пресет подставит системный промпт.
-              Текст доступен только для просмотра.
+              Текст можно редактировать прямо здесь; изменения уйдут в проверку.
             </p>
             <div className="prompt-controls">
               <label className="select-line">
@@ -770,6 +850,9 @@ export default function App() {
                     setPromptAssetId(nextId);
                     const asset = promptAssets.find((item) => item.id === nextId);
                     setSystemPrompt(asset?.system_prompt ?? "");
+                    setPromptNotice(
+                      asset ? `Подставлен пресет: ${asset.label}.` : "Пресет не найден.",
+                    );
                   }}
                 >
                   {promptAssets.map((asset) => (
@@ -779,14 +862,36 @@ export default function App() {
               </label>
               <label className="input-line prompt-text">
                 Системный промпт
-                <textarea value={systemPrompt} readOnly rows={12} />
+                <textarea
+                  value={systemPrompt}
+                  onChange={(event) => setSystemPrompt(event.target.value)}
+                  rows={12}
+                  aria-label="Системный промпт"
+                />
               </label>
+              <div className="action-row">
+                <button
+                  className="ghost-button"
+                  onClick={() => {
+                    const asset =
+                      promptAssets.find((item) => item.id === promptAssetId) ??
+                      promptAssets[0];
+                    setPromptAssetId(asset?.id ?? "");
+                    setSystemPrompt(asset?.system_prompt ?? "");
+                    setPromptNotice(
+                      asset ? `Пресет восстановлен: ${asset.label}.` : "Пресет не найден.",
+                    );
+                  }}
+                >
+                  Вернуть пресет
+                </button>
+              </div>
               <p className="muted" role="note">{promptNotice}</p>
             </div>
           </section>
 
           <section id="export" className="block">
-            <p className="eyebrow">Результат 06</p>
+            <p className="eyebrow">Результат 07</p>
             <h2>Экспорт отчёта</h2>
             <p className="lead">Отчёт сохраняет статус, замечания, цитаты и связи с аналогами в Word.</p>
             <div className="action-row">
