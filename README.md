@@ -58,6 +58,8 @@ cd nigadiya
 .\start.ps1
 ```
 
+На Windows можно просто дважды нажать `START.cmd` в корне проекта.
+
 Скрипты создают `.env` из `.env.example` и поднимают Compose вместе с Ollama.
 
 - Сайт: <http://localhost:8080>
@@ -84,8 +86,10 @@ npm run dev
 ## Как провести проверку
 
 1. Откройте раздел **01 Загрузка**.
-2. Добавьте документы: PDF, DOCX, XLSX, TXT, MD, HTML, XML.
-3. Приложите набор критериев JSON отдельным полем.
+2. Добавьте документы: PDF, DOCX, XLSX, PPTX, ODT, ODS, RTF, CSV, TSV, TXT,
+   MD, JSON, YAML, HTML, XML, LOG, INI, CFG, SQL.
+3. Приложите набор критериев отдельным полем — подойдёт любой текстовый файл.
+   Для человека удобнее TXT, пример: `backend/data/examples/criteria-demo-01.txt`.
 4. Выберите роль модели: локальная, глобальная или гибрид; при необходимости
    отредактируйте системный промпт в разделе **06 Промпт**.
 5. Нажмите **Проверить комплект** и откройте разделы **03 Замечания** и
@@ -112,10 +116,31 @@ cd backend
 python -m app.reference_db init
 python -m app.reference_db list
 python -m app.reference_db show criteria-demo-01
-python -m app.reference_db from-criteria data/examples/criteria-demo-01.json
+python -m app.reference_db from-criteria data/examples/criteria-demo-01.txt
 ```
 
 Статусы сравнения: `match`, `conflict`, `checked`, `missing`.
+
+### Критерии в TXT
+
+Формат определяется по содержимому: файл, начинающийся с `{`, читается как JSON,
+остальные — как простой текст. Пример (`criteria-demo-01.txt`):
+
+```text
+набор: criteria-demo-01
+версия: 1.0
+кейс: procurement-precheck
+единицы: RUB, pcs, day, count, ratio
+
+критерий C-01: Сумма контракта не более 1 500 000 RUB
+  единица: RUB
+  факт amount: договор, протокол; обязательно
+  правило: amount <= 1500000 RUB
+```
+
+Поддерживаются русские названия типов документов, числа с пробелами и запятой,
+модификаторы `обязательно`, `ключ`, `мин. количество`, а также формулы вида
+`confirmed_lines / total_lines >= 0,95 ratio`. Ошибки показывают номер строки.
 
 ### Сверка с готовыми примерами
 
@@ -253,11 +278,13 @@ CI на каждом push запускает pytest, Vitest с покрытие�
 
 ## Проверенное состояние
 
-- Backend: **110 тестов**, без `ResourceWarning`.
-- Frontend: **15 тестов**, покрытие около **73%** операторов.
+- Backend: **134 теста**, без `ResourceWarning`.
+- Frontend: **16 тестов**, покрытие около **73%** операторов.
 - `npm run build`, `docker compose config -q`, сборка образов — успешно.
 - Live-прогон через браузер: локальная модель, критерии, расхождения с
   примерами, правописание, редактируемый промпт, переписка и экспорт DOCX.
+- Некорректный JSON от модели даёт `status=failed` и `model_called=true`,
+  а не молчаливый демо-ответ.
 - `/api/health` → `{"status":"ok"}`.
 - CI и CD зелёные.
 

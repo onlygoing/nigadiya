@@ -160,4 +160,21 @@ describe("App", () => {
       fetchMock.mock.calls.some(([url]) => String(url).endsWith("/checks")),
     ).toBe(false);
   });
+
+  it("accepts any criteria file extension", async () => {
+    mockFetch();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+    });
+
+    const inputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[type="file"]'),
+    );
+    expect(inputs.some((input) => !input.accept)).toBe(true);
+    expect(
+      screen.getByText(/Набор критериев для сверки с примерами \(любой формат/),
+    ).toBeInTheDocument();
+  });
 });

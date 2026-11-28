@@ -33,7 +33,7 @@ uvicorn app.main:app --reload
 | Поле | Обязательно | Тип | Смысл |
 |---|---|---|---|
 | `files` | да | файл, повторяется | Документы проверки. Каждый файл добавляется отдельным полем с тем же именем. |
-| `criteria` | нет | файл (UploadFile) | JSON набора критериев, отправленный multipart-частью, например `criteria.json`. Включает эталонную сверку и сверку с примерами. Если поле отсутствует, `criteria_set_id` и `example_comparison` в результате будут `null`. |
+| `criteria` | нет | файл (UploadFile) | Набор критериев в любом текстовом формате: JSON или простой TXT (`criteria-demo-01.txt`). Формат определяется по содержимому, расширение значения не имеет. Включает эталонную сверку и сверку с примерами. Если поле отсутствует, `criteria_set_id` и `example_comparison` в результате будут `null`. |
 | `prompt_asset_id` | нет | string | Идентификатор пресета системного промпта из `/api/prompts`. |
 | `system_prompt` | нет | string | Отредактированный в интерфейсе системный промпт. Имеет приоритет над `prompt_asset_id`; обязательные правила добавляются поверх. |
 
@@ -323,7 +323,7 @@ curl -s "http://127.0.0.1:8000/api/checks/<check_id>"
 ```bash
 curl -s -X POST "http://127.0.0.1:8000/api/checks" \
   -F "files=@data/examples/DEMO-SET-01/contract.txt" \
-  -F "criteria=@data/examples/criteria-demo-01.json;type=application/json"
+  -F "criteria=@data/examples/criteria-demo-01.txt;type=text/plain"
 ```
 
 Python:
