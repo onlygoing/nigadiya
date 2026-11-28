@@ -294,7 +294,10 @@ export default function App() {
     setExampleComparison(null);
     setNotice("");
     setCheckId(null);
-    setStatus("queued");
+    setStatus(demoMode ? "queued" : "processing");
+    if (!demoMode) {
+      setNotice("Отправка запроса и ожидание модели…");
+    }
 
     if (!demoMode) {
       if (!files.length) {
@@ -317,7 +320,7 @@ export default function App() {
         });
         if (runRef.current !== run) return;
         setCheckId(created.id);
-        setStatus(created.status);
+        apply(created);
         setNotice(`Запрос создан: ${created.id}.`);
       } catch (cause) {
         if (runRef.current !== run) return;

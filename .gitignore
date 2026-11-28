@@ -13,6 +13,7 @@ venv/
 htmlcov/
 dist/
 node_modules/
+.playwright-cli/
 
 *.sqlite3
 *.log

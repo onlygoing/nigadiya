@@ -347,6 +347,11 @@ export async function submitCheck(
   const status = (["queued", "processing", "completed", "failed"].includes(rawStatus)
     ? rawStatus
     : "queued") as CheckStatus;
+  // POST already returns the full result, so apply it immediately instead of
+  // waiting for the polling GET. This keeps the UI responsive while Ollama runs.
+  if (status === "completed" || Array.isArray(created.findings)) {
+    return fromBackend(created);
+  }
   return { id, status };
 }
 
