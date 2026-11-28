@@ -190,6 +190,9 @@ curl -s "http://127.0.0.1:8000/api/checks/<check_id>"
 # В демо-режиме: F-DEMO-01, kind=contradiction, два sources с verified=true.
 ```
 
+Полный пример ответа для этого набора — `data/examples/TERM-DEMO-01/finding-example.json`:
+там же видны `related_criterion: null` и `analog: null` (поле `analog` — объект или `null`).
+
 С Criteria JSON:
 
 ```bash

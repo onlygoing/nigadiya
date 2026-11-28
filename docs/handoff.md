@@ -84,6 +84,7 @@ curl -s -X POST "http://127.0.0.1:8000/api/checks" \
 
 curl -s "http://127.0.0.1:8000/api/checks/<check_id>"
 # Демо-режим: F-DEMO-01 с двумя цитатами verified=true.
+# Полный пример ответа: data/examples/TERM-DEMO-01/finding-example.json.
 ```
 
 С критериями:

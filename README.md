@@ -55,7 +55,8 @@ curl -s -X POST "http://127.0.0.1:8000/api/checks" \
   -F "files=@data/examples/TERM-DEMO-01/spec.txt"
 
 curl -s "http://127.0.0.1:8000/api/checks/CHECK_ID_FROM_FIRST_RESPONSE"
-# В демо-режиме этот набор даёт F-DEMO-01 с двумя проверенными цитатами.
+# В демо-режиме этот набор даёт F-DEMO-01 с двумя проверенными цитатами;
+# полный пример ответа — data/examples/TERM-DEMO-01/finding-example.json.
 ```
 
 Full field-by-field contract, statuses and error cases: [docs/api.md](docs/api.md).
