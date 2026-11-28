@@ -1,0 +1,59 @@
+{
+  "criteria_set_id": "criteria-demo-01",
+  "version": "1.0",
+  "case": "procurement-precheck",
+  "units": ["RUB", "pcs", "day", "count", "ratio"],
+  "criteria": [
+    {
+      "id": "C-01",
+      "title": "Contract amount does not exceed 1 500 000 RUB",
+      "unit": "RUB",
+      "evidence": [
+        {"role": "amount", "document_types": ["contract", "protocol"], "required": true}
+      ],
+      "rule": {"op": "<=", "threshold": 1500000, "expected_unit": "RUB", "bind": "amount"}
+    },
+    {
+      "id": "C-02",
+      "title": "Delivery volume is confirmed by an act and an invoice",
+      "unit": "pcs",
+      "evidence": [
+        {"role": "act_quantity", "document_types": ["act"], "required": true},
+        {"role": "invoice_quantity", "document_types": ["invoice"], "required": true}
+      ],
+      "rule": {"op": ">=", "threshold": 900, "expected_unit": "pcs", "bind": "act_quantity"}
+    },
+    {
+      "id": "C-03",
+      "title": "Delivery term is not longer than 30 calendar days",
+      "unit": "day",
+      "evidence": [
+        {"role": "delivery_term", "document_types": ["protocol"], "required": true}
+      ],
+      "rule": {"op": "<=", "threshold": 30, "expected_unit": "day", "bind": "delivery_term"}
+    },
+    {
+      "id": "C-04",
+      "title": "At least 3 confirmations of delivery",
+      "unit": "count",
+      "evidence": [
+        {"role": "confirmation", "document_types": ["invoice", "waybill"], "required": true, "min_count": 3}
+      ],
+      "rule": {"op": ">=", "threshold": 3, "expected_unit": "count", "bind": "confirmation"}
+    },
+    {
+      "id": "C-05",
+      "title": "Share of confirmed lines is at least 0.95",
+      "unit": "ratio",
+      "evidence": [
+        {"role": "confirmed_lines", "document_types": ["act"], "required": true, "unit": "count", "keywords": ["Подтверждено"]},
+        {"role": "total_lines", "document_types": ["act"], "required": true, "unit": "count", "keywords": ["Всего"]}
+      ],
+      "formula": {
+        "expr": "confirmed_lines / total_lines",
+        "expected_unit": "ratio",
+        "compare": {"op": ">=", "threshold": 0.95}
+      }
+    }
+  ]
+}
