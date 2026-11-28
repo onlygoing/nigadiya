@@ -64,10 +64,10 @@ def load_examples(
         )
         for name in names[:max_files]:
             suffix = Path(name).suffix.lower()
-            with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
-                handle.write(archive.read(name))
-                handle.flush()
-                pages = documents.split_pages(documents._read_text(Path(handle.name)))
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / f"example{suffix}"
+                path.write_bytes(archive.read(name))
+                pages = documents.split_pages(documents._read_text(path))
             if not pages:
                 continue
             result.append(
