@@ -1,4 +1,32 @@
 export type CheckStatus = "queued" | "processing" | "completed" | "failed";
+export type ModelMode = "local" | "global" | "hybrid";
+export type PrivacyLevel = "off" | "balanced" | "strict";
+
+export interface ModelOptions {
+  mode: ModelMode;
+  privacyLevel: PrivacyLevel;
+  globalApiKey?: string;
+  globalBaseUrl?: string;
+  globalModel?: string;
+  localBaseUrl?: string;
+  localModel?: string;
+}
+
+export interface ModelsStatus {
+  local: boolean;
+  global: boolean;
+}
+
+function apiRoot(base: string): string {
+  const root = base.replace(/\/$/, "");
+  return root.endsWith("/api") ? root : `${root}/api`;
+}
+
+export async function getModelsStatus(base: string): Promise<ModelsStatus> {
+  const response = await fetch(`${apiRoot(base)}/models/status`);
+  if (!response.ok) throw new Error(`models/status вернул ${response.status}`);
+  return response.json();
+}
 
 export interface Source {
   file: string;
@@ -165,10 +193,18 @@ export function fromBackend(value: unknown): CheckResponse {
 export async function submitCheck(
   base: string,
   files: File[],
+  options: ModelOptions,
 ): Promise<CheckResponse> {
   const form = new FormData();
   files.forEach((file) => form.append("files", file, file.name));
-  const response = await fetch(`${base.replace(/\/$/, "")}/api/checks`, {
+  form.append("mode", options.mode);
+  form.append("privacy_level", options.privacyLevel);
+  if (options.globalApiKey) form.append("global_api_key", options.globalApiKey);
+  if (options.globalBaseUrl) form.append("global_base_url", options.globalBaseUrl);
+  if (options.globalModel) form.append("global_model", options.globalModel);
+  if (options.localBaseUrl) form.append("local_base_url", options.localBaseUrl);
+  if (options.localModel) form.append("local_model", options.localModel);
+  const response = await fetch(`${apiRoot(base)}/checks`, {
     method: "POST",
     body: form,
   });
@@ -188,7 +224,7 @@ export async function submitCheck(
 
 export async function getCheck(base: string, id: string): Promise<CheckResponse> {
   const response = await fetch(
-    `${base.replace(/\/$/, "")}/api/checks/${encodeURIComponent(id)}`,
+    `${apiRoot(base)}/checks/${encodeURIComponent(id)}`,
   );
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;

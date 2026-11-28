@@ -6,6 +6,7 @@ import {
   demoResponse,
   findingText,
   getCheck,
+  getModelsStatus,
   normalizeResponse,
   submitCheck,
   wait,
@@ -16,6 +17,9 @@ import type {
   CheckStatus,
   DemoScenario,
   Finding,
+  ModelMode,
+  ModelsStatus,
+  PrivacyLevel,
   Source,
 } from "./checkApi";
 import { createReportDocx } from "./docxExport";
@@ -89,7 +93,14 @@ export default function App() {
   const [files, setFiles] = useState<File[]>([]);
   const [demoMode, setDemoMode] = useState(true);
   const [scenario, setScenario] = useState<DemoScenario>("gis");
-  const [apiBase, setApiBase] = useState("http://127.0.0.1:8000");
+  const [apiBase, setApiBase] = useState("/api");
+  const [mode, setMode] = useState<ModelMode>("hybrid");
+  const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevel>("balanced");
+  const [globalApiKey, setGlobalApiKey] = useState("");
+  const [globalBaseUrl, setGlobalBaseUrl] = useState("");
+  const [globalModel, setGlobalModel] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [modelsStatus, setModelsStatus] = useState<ModelsStatus | null>(null);
   const [status, setStatus] = useState<CheckStatus | "idle">("idle");
   const [checkId, setCheckId] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);
@@ -121,6 +132,14 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [source]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getModelsStatus(apiBase)
+      .then((next) => { if (!cancelled) setModelsStatus(next); })
+      .catch(() => { if (!cancelled) setModelsStatus(null); });
+    return () => { cancelled = true; };
+  }, [apiBase]);
 
   useEffect(() => {
     if (!checkId || demoMode) return;
@@ -204,7 +223,13 @@ export default function App() {
         return;
       }
       try {
-        const created = await submitCheck(apiBase, files);
+        const created = await submitCheck(apiBase, files, {
+          mode,
+          privacyLevel,
+          globalApiKey,
+          globalBaseUrl,
+          globalModel,
+        });
         if (runRef.current !== run) return;
         setCheckId(created.id);
         setStatus(created.status);
@@ -345,6 +370,65 @@ export default function App() {
                   <input value={apiBase} onChange={(event) => setApiBase(event.target.value)} />
                 </label>
               )}
+            </div>
+
+            <div className="model-row">
+              <label className="select-line">
+                Режим моделей
+                <select value={mode} onChange={(event) => setMode(event.target.value as ModelMode)}>
+                  <option value="local">только локальная</option>
+                  <option value="global">только глобальная</option>
+                  <option value="hybrid">локальная + глобальная</option>
+                </select>
+              </label>
+              <label className="select-line">
+                Конфиденциальность
+                <select
+                  value={privacyLevel}
+                  onChange={(event) => setPrivacyLevel(event.target.value as PrivacyLevel)}
+                >
+                  <option value="off">off</option>
+                  <option value="balanced">balanced</option>
+                  <option value="strict">strict</option>
+                </select>
+              </label>
+              <span className="model-status muted">
+                Локальная: {modelsStatus?.local ? "OK" : "нет"} · Глобальная: {modelsStatus?.global ? "OK" : "нет"}
+              </span>
+              <label className="input-line">
+                API-ключ (глобальная модель)
+                <span className="key-field">
+                  <input
+                    type={showKey ? "text" : "password"}
+                    value={globalApiKey}
+                    placeholder="••••••••"
+                    onChange={(event) => setGlobalApiKey(event.target.value)}
+                    autoComplete="off"
+                  />
+                  <button type="button" onClick={() => setShowKey((value) => !value)}>
+                    {showKey ? "Скрыть" : "Показать"}
+                  </button>
+                </span>
+              </label>
+              <label className="input-line">
+                Базовый URL глобальной модели
+                <input
+                  value={globalBaseUrl}
+                  placeholder="https://api.openai.com/v1"
+                  onChange={(event) => setGlobalBaseUrl(event.target.value)}
+                />
+              </label>
+              <label className="input-line">
+                Имя глобальной модели
+                <input
+                  value={globalModel}
+                  placeholder="gpt-4o-mini"
+                  onChange={(event) => setGlobalModel(event.target.value)}
+                />
+              </label>
+              <p className="muted">
+                Ключ из этой формы живёт только в памяти страницы и не сохраняется на диск.
+              </p>
             </div>
 
             <div

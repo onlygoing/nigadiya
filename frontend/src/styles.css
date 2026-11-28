@@ -133,6 +133,23 @@ p { margin: 0; }
 }
 .input-line input { min-width: 220px; }
 
+.model-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(240px, 1fr));
+  gap: 12px 24px;
+  align-items: center;
+  margin: 0 0 18px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+}
+.model-row .model-status { font-size: 12px; }
+.key-field { display: inline-flex; align-items: center; gap: 6px; }
+.key-field button {
+  border: 1px solid var(--line-strong); background: transparent;
+  padding: 6px 10px; border-radius: 2px; cursor: pointer; font-size: 12px;
+}
+
 .dropzone {
   border: 2px dashed var(--line-strong);
   background: var(--sheet);
