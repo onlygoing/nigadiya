@@ -34,6 +34,12 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/health")
+def api_health() -> dict[str, str]:
+    """Same-origin health check through the frontend proxy."""
+    return health()
+
+
 @app.get("/api/models/status")
 def models_status() -> dict[str, bool]:
     """Reachability of the local and global endpoints from the backend."""

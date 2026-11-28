@@ -262,3 +262,9 @@ def test_local_browser_origin_gets_cors_header():
     client = _client()
     response = client.get("/health", headers={"Origin": "http://127.0.0.1:8000"})
     assert response.headers.get("access-control-allow-origin")
+
+
+def test_same_origin_health_endpoint():
+    response = _client().get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
