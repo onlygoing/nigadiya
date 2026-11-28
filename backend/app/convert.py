@@ -7,10 +7,9 @@ It never invents facts: only text extracted from the supplied files is emitted.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
@@ -40,15 +39,6 @@ class ConversionResult:
     @property
     def text(self) -> str:
         return "\n\n".join(document.text for document in self.documents)
-
-    def to_dict(self) -> dict:
-        return {
-            "documents": [
-                {**asdict(document), "text": document.text}
-                for document in self.documents
-            ],
-            "text": self.text,
-        }
 
 
 def normalize_page(text: str) -> str:
@@ -131,12 +121,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("inputs", nargs="+", help="files or directories")
     parser.add_argument("-o", "--output", help="write here instead of stdout")
-    parser.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        help="text with markers (default) or JSON with pages",
-    )
     args = parser.parse_args(argv)
 
     try:
@@ -145,15 +129,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"convert: {error}", file=sys.stderr)
         return 2
 
-    payload = (
-        json.dumps(result.to_dict(), ensure_ascii=False, indent=2)
-        if args.format == "json"
-        else result.text
-    )
     if args.output:
-        Path(args.output).write_text(payload + "\n", encoding="utf-8")
+        Path(args.output).write_text(result.text + "\n", encoding="utf-8")
     else:
-        print(payload)
+        print(result.text)
     return 0
 
 

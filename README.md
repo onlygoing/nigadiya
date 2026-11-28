@@ -167,20 +167,22 @@ curl -s -X POST http://127.0.0.1:8080/api/checks \
 ```bash
 cd backend
 
-# Текст с метками === FILE / === ID / === TYPE / === PAGE
 python -m app.convert data/examples/TERM-DEMO-01/contract.txt \
   data/examples/TERM-DEMO-01/spec.txt
 
-# Структурированный вариант с массивом pages
-python -m app.convert --format json -o ../kit.json \
+# Записать текст в файл
+python -m app.convert -o ../kit.txt \
   data/examples/DEMO-SET-01/contract.txt
 
 # Целая папка (файлы вне поддерживаемых форматов вызовут ошибку)
 python -m app.convert data/examples/DEMO-SET-01
 ```
 
-Программный API: `convert_files(paths)` возвращает `ConversionResult` со
-свойствами `.text` и `.to_dict()`. Повторяющиеся имена файлов получают
+Формат вывода один — текст с метками
+`=== FILE` / `=== ID` / `=== TYPE` / `=== PAGE` / `=== END FILE`. JSON-варианта
+нет: утилита намеренно выдаёт только то, что можно прочитать как исходный
+текст документа. Программный API: `convert_files(paths)` возвращает
+`ConversionResult` со свойством `.text`. Повторяющиеся имена файлов получают
 стабильные suffix-идентификаторы (`contract-txt-2`).
 
 ## Переменные окружения

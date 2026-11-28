@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.convert import ConversionResult, collect_paths, convert_files, normalize_page
+from app.convert import collect_paths, convert_files, main, normalize_page
 
 
 def write(path: Path, text: str) -> Path:
@@ -28,15 +28,28 @@ def test_convert_keeps_document_page_and_exact_quote(tmp_path):
     assert "=== END FILE" in result.text
 
 
-def test_json_contract_exposes_pages_and_text(tmp_path):
+def test_cli_prints_only_marked_text(tmp_path, capsys):
     path = write(tmp_path / "spec.md", "Раздел 1\n\n\n\nРаздел 2")
-    payload = convert_files([path]).to_dict()
 
-    assert payload["documents"][0]["document_type"] == "other"
-    assert payload["documents"][0]["pages"] == [
-        {"page": 1, "text": "Раздел 1\n\nРаздел 2"}
-    ]
-    assert payload["text"] == payload["documents"][0]["text"]
+    assert main([str(path)]) == 0
+    output = capsys.readouterr().out
+
+    assert "=== FILE: spec.md" in output
+    assert "=== ID: spec" in output
+    assert "=== TYPE: other" in output
+    assert "=== PAGE 1" in output
+    assert "Раздел 1\n\nРаздел 2" in output
+    assert "=== END FILE" in output
+    assert "{" not in output
+
+
+def test_cli_has_no_json_format_option(tmp_path):
+    path = write(tmp_path / "spec.md", "Раздел 1")
+
+    with pytest.raises(SystemExit) as error:
+        main(["--format", "json", str(path)])
+
+    assert error.value.code == 2
 
 
 def test_directory_input_is_sorted_and_unsupported_files_are_rejected(tmp_path):
