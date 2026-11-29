@@ -68,11 +68,11 @@ $env:PRECHECK_MODEL_NAME = "<имя модели>"
 ## 4. Форматы и входные данные
 
 Поддерживаются `.txt`, `.md`, `.docx`, `.xlsx`, `.pdf`. Повторяемое поле
-`files`, необязательное поле `criteria` с JSON набора критериев. Разрывы
+`files`, необязательное поле `criteria` с набором критериев в JSON или TXT. Разрывы
 страниц: `\f`, маркеры `--- page N ---`, листы таблицы. Неподдерживаемое
 расширение даёт `status="failed"` и `error` с именем файла.
 
-Пример набора: `data/examples/criteria-demo-01.json`, пакет:
+Пример набора: `data/examples/criteria-demo-01.txt`, пакет:
 `data/examples/DEMO-SET-01`. Всё синтетическое.
 
 ## 5. Пример запроса
@@ -91,7 +91,7 @@ curl -s "http://127.0.0.1:8000/api/checks/<check_id>"
 ```bash
 curl -s -X POST "http://127.0.0.1:8000/api/checks" \
   -F "files=@data/examples/DEMO-SET-01/contract.txt" \
-  -F "criteria=@data/examples/criteria-demo-01.json;type=application/json"
+  -F "criteria=@data/examples/criteria-demo-01.txt;type=text/plain"
 # criteria_set_id в ответе: criteria-demo-01.
 ```
 

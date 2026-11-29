@@ -96,8 +96,8 @@ describe("checkApi", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const file = new File(["contract"], "contract.txt", { type: "text/plain" });
-    const criteria = new File(["{}"], "criteria.json", {
-      type: "application/json",
+    const criteria = new File(["набор: demo"], "criteria.txt", {
+      type: "text/plain",
     });
 
     const result = await submitCheck("/api", [file], {
@@ -120,7 +120,7 @@ describe("checkApi", () => {
     expect(form.get("prompt_asset_id")).toBe("lawyer");
     expect(form.get("system_prompt")).toBe("Проверь только сроки.");
     expect(form.get("criteria")).toBeInstanceOf(File);
-    expect((form.get("criteria") as File).name).toBe("criteria.json");
+    expect((form.get("criteria") as File).name).toBe("criteria.txt");
     expect(result.id).toBe("check-1");
     expect(result.status).toBe("completed");
     expect(fetchMock).toHaveBeenCalledTimes(1);

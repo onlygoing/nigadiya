@@ -19,7 +19,7 @@ from .models import CriteriaSet, Document, Fact
 
 RESOURCES_DIR = Path(__file__).resolve().parent.parent / "resources"
 EXAMPLE_ZIP = RESOURCES_DIR / "examples" / "contracts.zip"
-SUPPORTED_SUFFIXES = {".txt", ".md", ".docx", ".xlsx", ".pdf", ".html", ".htm", ".xml"}
+SUPPORTED_SUFFIXES = documents.SUPPORTED_SUFFIXES
 MAX_FILES = 8
 MAX_PAGES = 8
 DISCLAIMER = (
@@ -62,21 +62,21 @@ def load_examples(
             for name in archive.namelist()
             if not name.endswith("/") and Path(name).suffix.lower() in SUPPORTED_SUFFIXES
         )
-        for name in names[:max_files]:
-            suffix = Path(name).suffix.lower()
-            with tempfile.TemporaryDirectory() as directory:
-                path = Path(directory) / f"example{suffix}"
-                path.write_bytes(archive.read(name))
-                pages = documents.split_pages(documents._read_text(path))
-            if not pages:
-                continue
-            result.append(
-                Document(
-                    document_id=f"example:{name}",
-                    document_type=documents.infer_document_type(name),
-                    pages=pages[:max_pages],
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name in names[:max_files]:
+                file_path = Path(tmpdir) / Path(name).name
+                file_path.write_bytes(archive.read(name))
+                pages = documents.split_pages(documents._read_text(file_path))
+                file_path.unlink()
+                if not pages:
+                    continue
+                result.append(
+                    Document(
+                        document_id=f"example:{name}",
+                        document_type=documents.infer_document_type(name),
+                        pages=pages[:max_pages],
+                    )
                 )
-            )
     return result
 
 

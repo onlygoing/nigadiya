@@ -683,25 +683,27 @@ export default function App() {
                 ref={fileInput}
                 type="file"
                 multiple
-                accept=".pdf,.docx,.xlsx,.txt,.md,.html,.htm,.xml"
+                accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.rtf,.csv,.tsv,.txt,.md,.text,.json,.yaml,.yml,.html,.htm,.xml,.log,.ini,.cfg,.sql"
                 onChange={onInput}
                 hidden
               />
               <button className="drop-button" onClick={() => fileInput.current?.click()}>
                 Выбрать файлы
               </button>
-              <span>или перетащите сюда · PDF, DOCX, XLSX, TXT, MD, HTML, XML</span>
+              <span>
+                или перетащите сюда · PDF, DOCX, XLSX, PPTX, ODT, ODS, RTF, CSV,
+                TXT, MD, JSON, YAML, HTML, XML и другие текстовые форматы
+              </span>
               <button className="link-button" onClick={() => addFiles(demoFiles())}>
                 Подставить демо-комплект
               </button>
             </div>
 
             <div className="input-line">
-              Набор критериев для сверки с примерами (JSON)
+              Набор критериев для сверки с примерами (любой формат: TXT, JSON, CSV…)
               <input
                 ref={criteriaInput}
                 type="file"
-                accept=".json,application/json"
                 onChange={(event) => {
                   setCriteriaFile(event.target.files?.[0] ?? null);
                   event.target.value = "";
@@ -896,7 +898,7 @@ export default function App() {
                     <b>Сверка не выполнена</b>
                     <p className="muted">
                       {exampleComparison.status === "no_criteria"
-                        ? "Загрузите набор критериев JSON, чтобы включить сверку с примерами."
+                        ? "Загрузите набор критериев TXT или JSON, чтобы включить сверку с примерами."
                         : "Загрузите документы и критерии, затем запустите проверку."}
                     </p>
                   </div>
@@ -1142,7 +1144,7 @@ export default function App() {
                 <input
                   ref={chatFileInput}
                   type="file"
-                  accept=".pdf,.docx,.xlsx,.txt,.md,.html,.htm,.xml"
+                  accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.rtf,.csv,.tsv,.txt,.md,.text,.json,.yaml,.yml,.html,.htm,.xml,.log,.ini,.cfg,.sql"
                   onChange={(event) => {
                     setChatFile(event.target.files?.[0] ?? null);
                     event.target.value = "";

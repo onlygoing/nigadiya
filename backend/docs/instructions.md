@@ -5,7 +5,7 @@
 
 ## 1. Подготовить набор критериев
 
-1. Скопируйте `data/examples/criteria-demo-01.json` и измените `criteria_set_id`.
+1. Скопируйте `data/examples/criteria-demo-01.txt` и измените строку `набор:`.
 2. Для каждого критерия заполните `id`, `title`, `unit`, `evidence`.
 3. У каждой роли укажите `document_types`, `required`; при нескольких
    независимых подтверждениях — `min_count`.

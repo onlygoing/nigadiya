@@ -16,6 +16,12 @@ const PROMPTS = [
     description: "Формулировки",
     system_prompt: "Проверяй формулировки.",
   },
+  {
+    id: "user",
+    label: "Пользовательская роль",
+    description: "Пустой промпт",
+    system_prompt: "",
+  },
 ];
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -23,6 +29,19 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function mockCheckFetch(post: unknown, get: unknown) {
+  const baseFetch = mockFetch();
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url.endsWith("/checks") && method === "POST") return jsonResponse(post);
+    if (url.includes("/checks/") && method === "GET") return jsonResponse(get);
+    return baseFetch(input, init);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 function mockFetch(chatPost?: unknown) {
@@ -118,11 +137,29 @@ describe("App", () => {
     expect(screen.getByRole("log")).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
     });
     expect(screen.getByRole("combobox", { name: "Роль модели" })).toHaveValue(
       "procurement-officer",
     );
+  });
+
+  it("starts with an empty prompt for the user role", async () => {
+    mockFetch();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Роль модели" }), {
+      target: { value: "user" },
+    });
+    const prompt = screen.getByRole("textbox", { name: "Системный промпт" });
+    expect(prompt).toHaveValue("");
+
+    fireEvent.change(prompt, { target: { value: "Проверь только суммы." } });
+    expect(prompt).toHaveValue("Проверь только суммы.");
   });
 
   it("switches the chat sender role", async () => {
@@ -130,7 +167,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole("button", { name: "Поставщик" }));
 
@@ -144,7 +181,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
     });
     fireEvent.change(screen.getByLabelText("Текст сообщения"), {
       target: { value: "Уточните сроки." },
@@ -166,7 +203,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
     });
     expect(screen.getByLabelText("Имя локальной модели")).toHaveValue("gemma4:e4b");
     fireEvent.click(screen.getByLabelText("Использовать демоответ"));
@@ -189,7 +226,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText(/Доступно ролей: \d+\./)).toBeInTheDocument();
     });
     expect(screen.getByLabelText("Имя локальной модели")).toHaveValue("gemma4:e4b");
     uploadContract();
@@ -234,7 +271,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText(/Доступно ролей: \d+\./)).toBeInTheDocument();
     });
     uploadContract();
     fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
@@ -272,7 +309,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+      expect(screen.getByText(/Доступно ролей: \d+\./)).toBeInTheDocument();
     });
     uploadContract();
     fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
@@ -304,5 +341,58 @@ describe("App", () => {
         screen.getByText("Замечаний с подтверждёнными цитатами не найдено"),
       ).toBeInTheDocument();
     });
+  });
+
+  it("accepts any criteria file extension", async () => {
+    mockFetch();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
+    });
+
+    const inputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[type="file"]'),
+    );
+    expect(inputs.some((input) => !input.accept)).toBe(true);
+    expect(
+      screen.getByText(/Набор критериев для сверки с примерами \(любой формат/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps law and model metadata after polling a completed check", async () => {
+    mockCheckFetch(
+      { check_id: "check-1", status: "queued" },
+      {
+        check_id: "check-1",
+        status: "completed",
+        procurement_law: "223-ФЗ",
+        model_called: true,
+        findings: [],
+      },
+    );
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
+    });
+    // The law selector is only rendered in real-check mode; demo mode hides it.
+    fireEvent.change(screen.getByRole("combobox", { name: "Закон закупки" }), {
+      target: { value: "223-ФЗ" },
+    });
+    const documents = document.querySelectorAll<HTMLInputElement>(
+      'input[type="file"]',
+    )[0];
+    fireEvent.change(documents, {
+      target: {
+        files: [new File(["договор"], "contract.txt", { type: "text/plain" })],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Закон закупки: 223-ФЗ/)).toBeInTheDocument();
+      expect(screen.getByText("Модель вызывалась: да")).toBeInTheDocument();
+    }, { timeout: 4000 });
   });
 });

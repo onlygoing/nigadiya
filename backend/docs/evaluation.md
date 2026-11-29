@@ -32,7 +32,7 @@
 
 ```bash
 python -m pytest -q
-python -m app.cli --criteria data/examples/criteria-demo-01.json \
+python -m app.cli --criteria data/examples/criteria-demo-01.txt \
   --package data/examples/DEMO-SET-01 --markdown report.md
 ```
 

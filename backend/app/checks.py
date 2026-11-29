@@ -12,21 +12,11 @@ from typing import Any
 from . import analogs as analogs_module
 from . import example_corpus, model as model_module
 from . import prompt_assets, reference_db, storage
-from .criteria import parse_criteria
-from .documents import infer_document_type, split_pages, _read_text
+from .criteria import parse_criteria, parse_criteria_data
+from .documents import SUPPORTED_SUFFIXES, infer_document_type, split_pages, _read_text
 from .findings import analyze_documents, validate_regulations, verify_quotes
 from .models import Document
 
-SUPPORTED_SUFFIXES = (
-    ".txt",
-    ".md",
-    ".docx",
-    ".xlsx",
-    ".pdf",
-    ".html",
-    ".htm",
-    ".xml",
-)
 REGISTRY_PATH = Path(__file__).resolve().parent.parent / "data" / "normative-registry.json"
 DISCLAIMER = (
     "Результаты сгенерированы ИИ и носят информационный характер. "
@@ -135,9 +125,9 @@ def _criteria_id(criteria_bytes: bytes | None) -> tuple[str | None, dict | None]
     if not criteria_bytes:
         return None, None
     try:
-        criteria = json.loads(criteria_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"Invalid criteria JSON: {error}") from error
+        criteria = parse_criteria_data(criteria_bytes.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise ValueError(f"Не удалось прочитать критерии: {error}") from error
     if not isinstance(criteria, dict):
         raise ValueError("Criteria JSON must be an object")
     return criteria.get("criteria_set_id"), criteria
@@ -153,13 +143,16 @@ def create_check(
     import asyncio
 
     from .model_config import ModelConfig
-    from .model_router import ModelRouter
+    from .model_router import ModelResponseError, ModelRouter
 
     check_id = str(uuid.uuid4())
     criteria_id: str | None = None
     prompt: dict | None = None
     models: list[str] = []
-    privacy: str | None = None
+    privacy: dict[str, Any] | None = None
+    warnings: list[str] = []
+    mode = "demo"
+    model_called = False
     try:
         if not files:
             raise ValueError("No files uploaded")
@@ -199,10 +192,7 @@ def create_check(
         )
         prompt["system_prompt"] += f"\nВыбранный закон: {procurement_law}. {LAW_GUIDANCE[procurement_law]} Используй нормативные ссылки только из реестра выбранного закона. Сверяй применимость к дате и виду закупки.\n"
         payload: dict[str, Any] | None = None
-        mode = "demo"
-        model_called = False
-        models: list[str] = []
-        privacy: dict[str, Any] = {"redacted_count": 0}
+        privacy = {"redacted_count": 0}
         try:
             system_prompt, user_prompt = model_module.build_prompt(
                 documents, criteria, registry, prompt["system_prompt"]
@@ -217,6 +207,8 @@ def create_check(
             if models:
                 mode = config.mode
                 model_called = True
+        except ModelResponseError:
+            raise
         except Exception as error:
             message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
             warnings.append(f"Модель недоступна, демо-режим: {message[:200]}")
@@ -272,16 +264,38 @@ def create_check(
             notes=(payload or {}).get("notes", []),
             gaps=(payload or {}).get("gaps", []),
         )
+    except ModelResponseError as error:
+        message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
+        called_models = getattr(error, "models", [])
+        if called_models:
+            models = called_models
+            mode = config.mode
+            model_called = True
+        return _result(
+            check_id,
+            "failed",
+            mode=mode,
+            model_called=model_called,
+            criteria_set_id=criteria_id,
+            prompt=prompt,
+            models=models,
+            privacy=privacy,
+            warnings=warnings,
+            error=f"Модель вызвана, но вернула некорректный JSON: {message}",
+        )
     except UnsupportedFileError as error:
         name = str(error)
         return _result(
             check_id,
             "failed",
+            mode=mode,
+            model_called=model_called,
             procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
             privacy=privacy,
+            warnings=warnings,
             error=(
                 f"Unsupported file: {name}. "
                 f"Supported formats: {', '.join(SUPPORTED_SUFFIXES)}"
@@ -291,11 +305,14 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            mode=mode,
+            model_called=model_called,
             procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
             privacy=privacy,
+            warnings=warnings,
             error=str(error),
         )
     except Exception as error:
@@ -303,10 +320,13 @@ def create_check(
         return _result(
             check_id,
             "failed",
+            mode=mode,
+            model_called=model_called,
             procurement_law=procurement_law,
             criteria_set_id=criteria_id,
             prompt=prompt,
             models=models,
             privacy=privacy,
+            warnings=warnings,
             error=f"Check failed: {message}",
         )

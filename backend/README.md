@@ -26,7 +26,7 @@ pip install -r requirements.txt
 Command line check (core works without a web service):
 
 ```bash
-python -m app.cli --criteria data/examples/criteria-demo-01.json \
+python -m app.cli --criteria data/examples/criteria-demo-01.txt \
   --package data/examples/DEMO-SET-01 \
   --json report.json --markdown report.md
 ```
@@ -43,7 +43,7 @@ uvicorn app.main:app --reload
 ### HTTP API in brief
 
 `POST /api/checks` accepts multipart form data: a repeatable `files` field and an
-optional `criteria` file part with a JSON criteria set. `GET /api/checks/{check_id}`
+optional `criteria` file part in JSON or human-readable TXT. `GET /api/checks/{check_id}`
 returns `status`, `mode`, `model_called`, `findings`, `documents`, `warnings`,
 `notes`, `gaps`, `error` and `criteria_set_id`. An unknown id returns `404`.
 
@@ -79,14 +79,14 @@ fails the check and the error names the file.
 ### Local demo page
 
 Open [web/index.html](web/index.html) in a browser, point it at
-`http://127.0.0.1:8000`, upload files, optionally paste criteria JSON, and read
+`http://127.0.0.1:8000`, upload files, optionally paste criteria TXT or JSON, and read
 the findings with their source quotes. It uses no CDN and stores no secrets.
 The development server enables permissive CORS for the local demo; restrict
 origins before any public deployment. See [docs/handoff.md](docs/handoff.md).
 
 ## Criteria and formulas
 
-See [data/examples/criteria-demo-01.json](data/examples/criteria-demo-01.json)
+See [data/examples/criteria-demo-01.txt](data/examples/criteria-demo-01.txt) (or the equivalent JSON file)
 and `docs/criteria-schema.md` in the integration branch. A criterion contains an
 `id`, a human-readable `title`, a `unit`, a list of `evidence` roles with allowed
 `document_types`, and either a `rule` or a `formula`. Each evidence role may set

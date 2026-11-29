@@ -435,8 +435,12 @@ def main() -> None:
             print(f"{item['criteria_set_id']}: {item['check_count']} checks — {item['title']}")
     elif args.command == "from-criteria":
         if not args.criteria_set_id:
-            parser.error("from-criteria requires a path to criteria JSON")
-        criteria = json.loads(Path(args.criteria_set_id).read_text(encoding="utf-8"))
+            parser.error("from-criteria requires a path to a criteria file")
+        from .criteria import parse_criteria_data
+
+        criteria = parse_criteria_data(
+            Path(args.criteria_set_id).read_text(encoding="utf-8-sig")
+        )
         derived = ensure_profile(criteria)
         print(
             f"Stored {len(derived['checks']) if derived else 0} derived checks "

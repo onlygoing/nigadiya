@@ -1,9 +1,10 @@
 @echo off
+chcp 65001 >nul
 cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
-  echo Run SETUP.cmd first.
+if not exist ".env" copy ".env.example" ".env"
+docker compose --profile ollama up --build
+if errorlevel 1 (
+  echo.
+  echo Запуск завершился с ошибкой.
   pause
-  exit /b 1
 )
-".venv\Scripts\python.exe" launch.py
-if errorlevel 1 pause

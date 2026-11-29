@@ -271,7 +271,7 @@ const demoExampleComparison: ExampleComparison = {
   status: "no_criteria",
   discrepancies: [],
   disclaimer:
-    "Демо-режим не выполняет сверку с архивом примеров. Загрузите критерии JSON и запустите реальную проверку.",
+    "Демо-режим не выполняет сверку с архивом примеров. Загрузите критерии TXT или JSON и запустите реальную проверку.",
 };
 
 export function demoResponse(scenario: DemoScenario): CheckResponse {

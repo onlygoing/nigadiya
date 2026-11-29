@@ -13,8 +13,22 @@ KNOWN_UNITS = {"RUB", "pcs", "day", "count", "ratio"}
 KNOWN_DOC_TYPES = {"contract", "act", "protocol", "invoice", "waybill", "other"}
 
 
+def parse_criteria_data(text: str) -> dict[str, Any]:
+    """Parse criteria text as either JSON or the human-readable TXT format."""
+    stripped = text.lstrip()
+    if stripped.startswith(("{", "[")):
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("criteria JSON must be an object")
+        return data
+    from .criteria_txt import parse_criteria_txt
+
+    return parse_criteria_txt(text)
+
+
 def load_criteria(path: str | Path) -> CriteriaSet:
-    return parse_criteria(json.loads(Path(path).read_text(encoding="utf-8")))
+    text = Path(path).read_text(encoding="utf-8-sig")
+    return parse_criteria(parse_criteria_data(text))
 
 
 def parse_criteria(data: dict[str, Any]) -> CriteriaSet:
