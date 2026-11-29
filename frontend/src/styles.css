@@ -6,6 +6,7 @@
   --line: #dedbd5;
   --line-strong: #bfbbb4;
   --sheet: #ffffff;
+  --paper: #ffffff;
   --mist: #f0eeea;
   --display: "Arial Black", "Arial Bold", "Segoe UI", sans-serif;
   --sans: "Segoe UI", "Inter", Arial, sans-serif;
@@ -154,10 +155,16 @@ p { margin: 0; }
   background: var(--sheet);
 }
 .model-row .model-status { font-size: 12px; }
-.key-field { display: inline-flex; align-items: center; gap: 6px; }
+.key-field { display: inline-flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 6px; }
+.key-field input { flex: 1 1 auto; min-width: 0; }
 .key-field button {
   border: 1px solid var(--line-strong); background: transparent;
-  padding: 6px 10px; border-radius: 2px; cursor: pointer; font-size: 12px;
+  padding: 5px; width: 35px; flex: 0 0 35px; border-radius: 2px; cursor: pointer;
+  align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
+}
+.key-field button svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
 }
 
 .dropzone {

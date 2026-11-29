@@ -96,20 +96,47 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { name: "Загрузка комплекта" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ход проверки" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Замечания" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Экспорт отчёта" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Скачать текст" })).toBeInTheDocument();
     expect(screen.queryByRole("log")).not.toBeInTheDocument();
 
     openSettings();
 
     expect(screen.getByRole("dialog", { name: "Настройки" })).toBeInTheDocument();
     expect(screen.getByRole("log")).toBeInTheDocument();
+    expect(screen.queryByText("Другие способы экспорта")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
     });
     expect(screen.getByRole("combobox", { name: "Роль модели" })).toHaveValue(
       "procurement-officer",
     );
+  });
+
+  it("keeps the check progress before findings and export at the bottom", () => {
+    mockFetch();
+
+    const { container } = render(<App />);
+    const ids = Array.from(container.querySelectorAll("main > section.block[id]")).map(
+      (node) => node.id,
+    );
+
+    expect(ids).toEqual(["upload", "status", "findings", "export"]);
+  });
+
+  it("toggles the API key visibility with an icon button", () => {
+    mockFetch();
+    const { container } = render(<App />);
+
+    openSettings();
+    const input = container.querySelector(".key-field input") as HTMLInputElement;
+    expect(input.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "Показать API-ключ" }));
+    expect(input.type).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть API-ключ" }));
+    expect(input.type).toBe("password");
   });
 
   it("switches the chat sender role", async () => {

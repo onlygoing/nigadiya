@@ -568,6 +568,31 @@ export default function App() {
             </div>
           </section>
 
+          <section id="status" className="block">
+            <p className="eyebrow">Состояние</p>
+            <h2>Ход проверки</h2>
+            <div className="steps">
+              {stepOrder.map((step, index) => {
+                const done =
+                  status === "completed"
+                    ? true
+                    : status === "failed"
+                      ? index < 2
+                      : index < stepIndex;
+                const pending =
+                  (status === "queued" || status === "processing") && index === stepIndex;
+                return (
+                  <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <b>{STATUS_LABEL[step]}</b>
+                    <StepMark state={pending ? "pending" : done ? "done" : "idle"} />
+                  </div>
+                );
+              })}
+            </div>
+            {checkId && <p className="mono">Номер проверки: {checkId}</p>}
+          </section>
+
           <section id="findings" className="block">
             <p className="eyebrow">Результат 02</p>
             <h2>Замечания</h2>
@@ -761,8 +786,25 @@ export default function App() {
                           onChange={(event) => setGlobalApiKey(event.target.value)}
                           autoComplete="off"
                         />
-                        <button type="button" onClick={() => setShowKey((value) => !value)}>
-                          {showKey ? "Скрыть" : "Показать"}
+                        <button
+                          type="button"
+                          onClick={() => setShowKey((value) => !value)}
+                          aria-label={showKey ? "Скрыть API-ключ" : "Показать API-ключ"}
+                          aria-pressed={showKey}
+                        >
+                          {showKey ? (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M2 2 22 22" />
+                              <path d="M6.7 6.7C3.9 8.3 2 10.6 2 12c0 2.5 4 7 10 7 1.6 0 3.1-.4 4.4-1.1" />
+                              <path d="M9.9 4.2A10.6 10.6 0 0 1 12 4c6 0 10 5 10 7 0 .9-1 2.6-2.7 4.2" />
+                              <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+                            </svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          )}
                         </button>
                       </span>
                     </label>
@@ -804,31 +846,6 @@ export default function App() {
                       </button>
                     )}
                   </div>
-                </section>
-
-                <section className="block">
-                  <p className="eyebrow">Состояние</p>
-                  <h3>Ход проверки</h3>
-                  <div className="steps">
-                    {stepOrder.map((step, index) => {
-                      const done =
-                        status === "completed"
-                          ? true
-                          : status === "failed"
-                            ? index < 2
-                            : index < stepIndex;
-                      const pending =
-                        (status === "queued" || status === "processing") && index === stepIndex;
-                      return (
-                        <div className={`step ${status === step ? "is-current" : ""} ${index < stepIndex ? "is-done" : ""}`} key={step}>
-                          <span>{String(index + 1).padStart(2, "0")}</span>
-                          <b>{STATUS_LABEL[step]}</b>
-                          <StepMark state={pending ? "pending" : done ? "done" : "idle"} />
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {checkId && <p className="mono">Номер проверки: {checkId}</p>}
                 </section>
 
           <section id="examples" className="block">
@@ -1115,15 +1132,6 @@ export default function App() {
             </div>
           </section>
 
-                <section className="block">
-                  <p className="eyebrow">Дополнительно</p>
-                  <h3>Другие способы экспорта</h3>
-                  <div className="action-row">
-                    <button className="ghost-button" onClick={exportText}>Скачать текст</button>
-                    <button className="ghost-button" onClick={copyText}>Копировать</button>
-                    <button className="ghost-button" onClick={() => window.print()}>Печать</button>
-                  </div>
-                </section>
               </div>
             </div>
           )}
@@ -1134,6 +1142,9 @@ export default function App() {
             <p className="lead">Отчёт сохраняет статус, замечания, цитаты и связи с аналогами в Word.</p>
             <div className="action-row">
               <button className="primary-button" onClick={exportDocx}>Скачать Word (.docx)</button>
+              <button className="ghost-button" onClick={exportText}>Скачать текст</button>
+              <button className="ghost-button" onClick={copyText}>Копировать</button>
+              <button className="ghost-button" onClick={() => window.print()}>Печать</button>
             </div>
           </section>
         </main>
