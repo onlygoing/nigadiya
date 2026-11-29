@@ -115,6 +115,10 @@ function uploadContract() {
   });
 }
 
+function openSettings() {
+  fireEvent.click(screen.getByRole("button", { name: "Настройки" }));
+}
+
 describe("App", () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
@@ -124,7 +128,7 @@ describe("App", () => {
     cleanup();
   });
 
-  it("renders all eight sections and loads prompt presets", async () => {
+  it("renders only the three main sections until settings are opened", async () => {
     mockFetch();
 
     render(<App />);
@@ -132,10 +136,17 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { name: "Загрузка комплекта" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Переписка/ })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Экспорт/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("log")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ход проверки" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Замечания" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Экспорт отчёта" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Скачать текст" })).toBeInTheDocument();
+    expect(screen.queryByRole("log")).not.toBeInTheDocument();
 
+    openSettings();
+
+    expect(screen.getByRole("dialog", { name: "Настройки" })).toBeInTheDocument();
+    expect(screen.getByRole("log")).toBeInTheDocument();
+    expect(screen.queryByText("Другие способы экспорта")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
     });
@@ -147,6 +158,7 @@ describe("App", () => {
   it("starts with an empty prompt for the user role", async () => {
     mockFetch();
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
@@ -162,9 +174,35 @@ describe("App", () => {
     expect(prompt).toHaveValue("Проверь только суммы.");
   });
 
+  it("keeps the check progress before findings and export at the bottom", () => {
+    mockFetch();
+
+    const { container } = render(<App />);
+    const ids = Array.from(container.querySelectorAll("main > section.block[id]")).map(
+      (node) => node.id,
+    );
+
+    expect(ids).toEqual(["upload", "status", "findings", "export"]);
+  });
+
+  it("toggles the API key visibility with an icon button", () => {
+    mockFetch();
+    const { container } = render(<App />);
+
+    openSettings();
+    const input = container.querySelector(".key-field input") as HTMLInputElement;
+    expect(input.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "Показать API-ключ" }));
+    expect(input.type).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть API-ключ" }));
+    expect(input.type).toBe("password");
+  });
+
   it("switches the chat sender role", async () => {
     mockFetch();
     render(<App />);
+
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
@@ -179,6 +217,8 @@ describe("App", () => {
   it("sends a chat message and shows it in the log", async () => {
     const fetchMock = mockFetch();
     render(<App />);
+
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
@@ -201,6 +241,7 @@ describe("App", () => {
   it("runs the built-in demo check without calling the model API", async () => {
     const fetchMock = mockFetch();
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
@@ -224,6 +265,7 @@ describe("App", () => {
   it("sends the displayed local model and base URL in the real check request", async () => {
     const fetchMock = mockFetch();
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText(/Доступно ролей: \d+\./)).toBeInTheDocument();
@@ -269,6 +311,7 @@ describe("App", () => {
       return original(input, init);
     });
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText(/Доступно ролей: \d+\./)).toBeInTheDocument();
@@ -307,6 +350,7 @@ describe("App", () => {
       return original(input, init);
     });
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText(/Доступно ролей: \d+\./)).toBeInTheDocument();
@@ -346,6 +390,7 @@ describe("App", () => {
   it("accepts any criteria file extension", async () => {
     mockFetch();
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
@@ -372,11 +417,12 @@ describe("App", () => {
       },
     );
     render(<App />);
+    openSettings();
 
     await waitFor(() => {
       expect(screen.getByText("Доступно ролей: 3.")).toBeInTheDocument();
     });
-    // The law selector is only rendered in real-check mode; demo mode hides it.
+    // The law selector lives in settings and is only shown in real-check mode.
     fireEvent.change(screen.getByRole("combobox", { name: "Закон закупки" }), {
       target: { value: "223-ФЗ" },
     });
