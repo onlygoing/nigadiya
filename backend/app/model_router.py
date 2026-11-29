@@ -11,6 +11,25 @@ from .model_config import EndpointConfig, ModelConfig
 from .privacy import redact
 
 
+# Constrain the native Ollama response to the fields consumed by the report.
+# Keep optional legal references available for procurement-specific findings.
+def _report_schema() -> dict:
+    text = {"type": "string"}
+    def record(properties, required):
+        return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
+
+    source = record({"document_id": text, "file_name": text, "page": {"type": "integer", "minimum": 1}, "quote": text},
+                    ["document_id", "page", "quote"])
+    finding = record({
+        "kind": {"enum": ["contradiction", "ambiguity", "gap", "normative"]},
+        "what_is_wrong": text, "why_it_matters": text, "suggested_fix": text,
+        "sources": {"type": "array", "items": source, "minItems": 1},
+        "regulation": record({"code": text, "clause": text}, ["code", "clause"]),
+    }, ["kind", "what_is_wrong", "why_it_matters", "suggested_fix", "sources"])
+    strings = {"type": "array", "items": text}
+    return record({"findings": {"type": "array", "items": finding}, "notes": strings, "gaps": strings}, ["findings"])
+
+
 def decide_flow(config: ModelConfig, *, local_ok: bool, global_ok: bool) -> list[str]:
     if config.mode == "local":
         return ["local"] if local_ok else []
@@ -147,14 +166,20 @@ class ModelRouter:
                     json={
                         "model": endpoint.model,
                         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                        "format": "json",
+                        "format": _report_schema(),
                         "stream": False,
                         "think": False,
                         "options": {"temperature": 0, "num_predict": 3600},
                     },
                 )
                 response.raise_for_status()
-                payload = json.loads(response.json()["message"]["content"])
+                body = response.json()
+                if body.get("done_reason") == "length":
+                    raise ValueError("Ответ модели оборвался по лимиту длины. Отчёт по комплекту не сформирован.")
+                try:
+                    payload = json.loads(body["message"]["content"])
+                except json.JSONDecodeError as error:
+                    raise ValueError("Ответ модели не удалось прочитать. Отчёт по комплекту не сформирован.") from error
                 if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
                     raise ValueError("Модель вернула отчёт без списка замечаний")
                 return payload

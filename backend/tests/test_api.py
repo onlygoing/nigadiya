@@ -215,7 +215,7 @@ def test_check_response_includes_model_metadata(monkeypatch):
     assert result["privacy"] == {"redacted_count": 1}
 
 
-def test_unreachable_models_fall_back_to_demo(monkeypatch):
+def test_explicit_model_check_fails_when_models_are_unreachable(monkeypatch):
     from app import checks
     from app.model_router import RouterResult
 
@@ -232,8 +232,9 @@ def test_unreachable_models_fall_back_to_demo(monkeypatch):
         [("contract.txt", b"page 1 text")],
         overrides={"mode": "hybrid"},
     )
-    assert result["status"] == "completed"
-    assert result["mode"] == "demo"
+    assert result["status"] == "failed"
+    assert result["mode"] == "hybrid"
+    assert "ИИ-проверка не выполнена" in result["error"]
     assert result["model_called"] is False
     assert result["models"] == []
     assert result["warnings"]

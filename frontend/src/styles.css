@@ -262,6 +262,13 @@ p { margin: 0; }
 }
 .error-box b { display: block; font-family: var(--display); font-size: 13px; font-weight: 900; }
 .error-box p { margin-top: 3px; font-size: 13px; }
+.warning-box {
+  margin-top: 12px; border: 1px dashed var(--line-strong);
+  background: var(--sheet); color: var(--jet); padding: 12px 15px;
+}
+.warning-box b { display: block; font-family: var(--display); font-size: 13px; font-weight: 900; }
+.warning-box ul { margin: 4px 0 0 18px; font-size: 13px; }
+.warning-box li + li { margin-top: 3px; }
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--line-strong); background: var(--sheet); }
 .findings-table { width: 100%; border-collapse: collapse; min-width: 900px; }

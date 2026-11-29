@@ -223,6 +223,8 @@ export interface ExampleComparison {
 
 export interface CheckResponse {
   modelCalled?: boolean;
+  mode?: string;
+  warnings?: string[];
   procurementLaw?: ProcurementLaw;
   id: string;
   status: CheckStatus;
@@ -377,6 +379,10 @@ export function fromBackend(value: unknown): CheckResponse {
   }
   return {
     modelCalled: typeof item.model_called === "boolean" ? item.model_called : undefined,
+    mode: typeof item.mode === "string" ? item.mode : undefined,
+    warnings: Array.isArray(item.warnings)
+      ? item.warnings.map((warning) => String(warning))
+      : undefined,
     procurementLaw: item.procurement_law === "44-ФЗ" || item.procurement_law === "223-ФЗ" ? item.procurement_law : undefined,
     id: String(item.check_id ?? item.id ?? ""),
     status,
@@ -420,8 +426,14 @@ export async function submitCheck(
     ? rawStatus
     : "queued") as CheckStatus;
   // POST already returns the full result, so apply it immediately instead of
-  // waiting for the polling GET. This keeps the UI responsive while Ollama runs.
-  if (status === "completed" || Array.isArray(created.findings)) {
+  // waiting for the polling GET. A failed check is a result too: its error,
+  // model_called and warnings must not be dropped on the way to the UI.
+  if (
+    status === "completed" ||
+    status === "failed" ||
+    Array.isArray(created.findings) ||
+    "error" in created
+  ) {
     return fromBackend(created);
   }
   return { id, status };

@@ -4,6 +4,7 @@ from app.criteria import parse_criteria
 from app.documents import Document, split_pages
 from app.engine import build_report
 from app.extraction import extract_facts, split_fragments
+from app.findings import Finding, FindingSource, verify_quotes
 
 
 def _criteria(evidence, rule=None, formula=None):
@@ -168,3 +169,63 @@ def test_health_endpoint_works_without_upload_dependency():
 
     client = TestClient(app)
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def _finding(document_id: str, file_name: str, quote: str) -> Finding:
+    return Finding(
+        id="F-MODEL",
+        kind="ambiguity",
+        fragment=quote,
+        what_is_wrong="Условие требует уточнения.",
+        why_it_matters="Условие влияет на сроки.",
+        suggested_fix="Уточнить условие.",
+        sources=[
+            FindingSource(
+                file_name=file_name,
+                document_id=document_id,
+                document_type="other",
+                page=1,
+                quote=quote,
+            )
+        ],
+    )
+
+
+def test_model_heading_as_id_and_typed_file_name_still_verify_quote():
+    documents = [
+        Document("contract", "contract", ["Начальная цена закупки — 435 000 рублей."]),
+        Document("spec", "spec", ["Количество — 3 условные единицы."]),
+    ]
+    file_names = {"contract": "contract.txt", "spec": "spec.txt"}
+    quote = "Начальная цена закупки — 435 000 рублей."
+    finding = _finding(
+        "Выписка по закупке № 0806500000226001017",
+        "contract.txt (contract)",
+        quote,
+    )
+
+    verified = verify_quotes([finding], documents, file_names)
+
+    assert len(verified) == 1
+    source = verified[0].sources[0]
+    assert source.verified is True
+    assert source.document_id == "contract"
+    assert source.file_name == "contract.txt"
+
+
+def test_unique_literal_quote_resolves_document_when_ids_are_invented():
+    documents = [
+        Document("first", "other", ["Общее введение по закупке."]),
+        Document("second", "other", ["Количество — 3 условные единицы."]),
+    ]
+    file_names = {"first": "1 - Извещение.txt", "second": "2 - Позиция закупки.txt"}
+    findings = [
+        _finding("Выписка по закупке", "", "Количество — 3 условные единицы."),
+        _finding("Выписка по закупке", "", "Такой цитаты нет в документах."),
+    ]
+
+    verified = verify_quotes(findings, documents, file_names)
+
+    assert len(verified) == 1
+    assert verified[0].sources[0].document_id == "second"
+    assert verified[0].sources[0].file_name == "2 - Позиция закупки.txt"

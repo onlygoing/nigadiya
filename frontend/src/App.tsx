@@ -12,7 +12,6 @@ import {
   getModelsStatus,
   getPromptAssets,
   getSpellingMetrics,
-  normalizeResponse,
   sendChatContract,
   sendChatText,
   submitCheck,
@@ -79,6 +78,11 @@ const EXAMPLE_KIND_LABEL: Record<string, string> = {
   missing_in_example: "В примере нет подтверждения роли",
 };
 
+// Native Ollama on Windows: this exact pair is handled by the backend's
+// direct /api/chat path for the local model.
+const DEFAULT_LOCAL_BASE_URL = "http://127.0.0.1:11434/v1";
+const DEFAULT_LOCAL_MODEL = "gemma4:e4b";
+
 function demoFiles(): File[] {
   return [
     new File(
@@ -140,13 +144,15 @@ export default function App() {
   const [criteriaFile, setCriteriaFile] = useState<File | null>(null);
   const [procurementLaw, setProcurementLaw] = useState<"44-ФЗ" | "223-ФЗ">("44-ФЗ");
   const [modelCalled, setModelCalled] = useState<boolean>();
+  const [modelMode, setModelMode] = useState<string>();
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [resultLaw, setResultLaw] = useState<CheckResponse["procurementLaw"]>();
   const [demoMode, setDemoMode] = useState(false);
   const [scenario, setScenario] = useState<DemoScenario>("gis");
   const [apiBase, setApiBase] = useState("/api");
   const [mode, setMode] = useState<ModelMode>("local");
   const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevel>("balanced");
-  const [localBaseUrl, setLocalBaseUrl] = useState("");
+  const [localBaseUrl, setLocalBaseUrl] = useState(DEFAULT_LOCAL_BASE_URL);
   const [localModel, setLocalModel] = useState<string | null>(null);
   const [globalApiKey, setGlobalApiKey] = useState("");
   const [globalBaseUrl, setGlobalBaseUrl] = useState("");
@@ -185,11 +191,16 @@ export default function App() {
   const chatFileInput = useRef<HTMLInputElement>(null);
 
   const activeScenario = DEMO_SCENARIOS.find((item) => item.id === scenario)!;
+  // The value shown in the field must be the value sent to the server.
+  const effectiveLocalModel =
+    localModel || modelsStatus?.local_model || DEFAULT_LOCAL_MODEL;
   const stepOrder: CheckStatus[] = ["queued", "processing", "completed"];
   const stepIndex = stepOrder.indexOf(status as CheckStatus);
   const response: CheckResponse = useMemo(
     () => ({
       modelCalled,
+      mode: modelMode,
+      warnings,
       procurementLaw: resultLaw,
       id: checkId ?? "",
       status: status === "idle" ? "queued" : status,
@@ -197,7 +208,7 @@ export default function App() {
       example_comparison: exampleComparison ?? undefined,
       error: error ?? undefined,
     }),
-    [checkId, status, findings, exampleComparison, error, resultLaw, modelCalled],
+    [checkId, status, findings, exampleComparison, error, resultLaw, modelCalled, modelMode, warnings],
   );
 
   useEffect(() => {
@@ -254,7 +265,7 @@ export default function App() {
     let timer = 0;
     const poll = async () => {
       try {
-        const next = normalizeResponse(await getCheck(apiBase, checkId));
+        const next = await getCheck(apiBase, checkId);
         if (cancelled) return;
         apply(next);
         if (next.status === "queued" || next.status === "processing") {
@@ -278,6 +289,8 @@ export default function App() {
 
   function apply(next: CheckResponse) {
     setModelCalled(next.modelCalled);
+    setModelMode(next.mode);
+    setWarnings(Array.isArray(next.warnings) ? next.warnings : []);
     setResultLaw(next.procurementLaw);
     setStatus(next.status);
     setFindings(Array.isArray(next.findings) ? next.findings : []);
@@ -288,6 +301,13 @@ export default function App() {
         next.findings?.length
           ? `Проверка завершена: замечаний ${next.findings.length}.`
           : next.modelCalled === false ? "ИИ-проверка не выполнена." : "Замечаний с подтверждёнными цитатами не найдено.",
+      );
+    }
+    if (next.status === "failed") {
+      setNotice(
+        next.error
+          ? `Проверка не выполнена: ${next.error}`
+          : "Проверка не выполнена: причина не указана сервером.",
       );
     }
   }
@@ -325,6 +345,8 @@ export default function App() {
     setExampleComparison(null);
     setNotice("");
     setModelCalled(undefined);
+    setModelMode(undefined);
+    setWarnings([]);
     setResultLaw(undefined);
     setCheckId(null);
     setStatus(demoMode ? "queued" : "processing");
@@ -343,8 +365,8 @@ export default function App() {
           mode,
           procurementLaw,
           privacyLevel,
-          localBaseUrl,
-          localModel: localModel || undefined,
+          localBaseUrl: localBaseUrl || DEFAULT_LOCAL_BASE_URL,
+          localModel: effectiveLocalModel,
           globalApiKey,
           globalBaseUrl,
           globalModel,
@@ -355,7 +377,8 @@ export default function App() {
         if (runRef.current !== run) return;
         setCheckId(created.id);
         apply(created);
-        setNotice(`Запрос создан: ${created.id}.`);
+        if (created.status === "completed") go("findings");
+        if (created.status === "failed") go("status");
       } catch (cause) {
         if (runRef.current !== run) return;
         setStatus("failed");
@@ -377,6 +400,8 @@ export default function App() {
     runRef.current += 1;
     setStatus("idle");
     setModelCalled(undefined);
+    setModelMode(undefined);
+    setWarnings([]);
     setResultLaw(undefined);
     setCheckId(null);
     setFindings([]);
@@ -600,15 +625,15 @@ export default function App() {
                 Базовый URL локальной модели
                 <input
                   value={localBaseUrl}
-                  placeholder="Адрес из настроек сервера"
+                  placeholder={DEFAULT_LOCAL_BASE_URL}
                   onChange={(event) => setLocalBaseUrl(event.target.value)}
                 />
               </label>
               <label className="input-line">
                 Имя локальной модели
                 <input
-                  value={localModel ?? modelsStatus?.local_model ?? ""}
-                  placeholder="Модель из настроек сервера"
+                  value={effectiveLocalModel}
+                  placeholder={DEFAULT_LOCAL_MODEL}
                   onChange={(event) => setLocalModel(event.target.value)}
                 />
               </label>
@@ -753,12 +778,28 @@ export default function App() {
                   {status === "failed" && "Проверка прервана, причина указана ниже."}
                 </p>
                 {checkId && <p className="mono">Номер проверки: {checkId}</p>}
+                {status !== "idle" && (
+                  <p className="mono">
+                    Модель вызывалась: {modelCalled === true ? "да" : modelCalled === false ? "нет" : "неизвестно"}
+                  </p>
+                )}
+                {modelMode && <p className="mono">Режим проверки: {modelMode}</p>}
               </div>
             </div>
             {error && (
               <div className="error-box" role="alert">
                 <b>Ошибка проверки</b>
                 <p>{error}</p>
+              </div>
+            )}
+            {warnings.length > 0 && (
+              <div className="warning-box" role="status">
+                <b>Предупреждения проверки</b>
+                <ul>
+                  {warnings.map((warning, index) => (
+                    <li key={`${index}-${warning}`}>{warning}</li>
+                  ))}
+                </ul>
               </div>
             )}
           </section>
@@ -822,6 +863,11 @@ export default function App() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            ) : status === "failed" ? (
+              <div className="empty-box">
+                <b>Проверка не выполнена — замечаний нет</b>
+                <p className="muted">Причина и предупреждения указаны в разделе «Состояние проверки».</p>
               </div>
             ) : (
               <div className="empty-box">

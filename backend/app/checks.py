@@ -221,6 +221,14 @@ def create_check(
             message = re.sub(r"Bearer\s+\S+", "Bearer ***", str(error))
             warnings.append(f"Модель недоступна, демо-режим: {message[:200]}")
 
+        explicit_ai_check = bool((overrides or {}).get("mode"))
+        if explicit_ai_check and not model_called:
+            return _result(
+                check_id, "failed", mode=config.mode, procurement_law=procurement_law,
+                error="ИИ-проверка не выполнена. " + " ".join(warnings),
+                warnings=warnings, prompt=prompt, criteria_set_id=criteria_id,
+            )
+
         analyzed = analyze_documents(documents, file_names, payload)
         checked, regulation_warnings = validate_regulations(analyzed, registry)
         warnings.extend(regulation_warnings)

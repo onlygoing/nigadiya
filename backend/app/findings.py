@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Iterable
 
 from .models import Document
@@ -74,6 +75,51 @@ class Finding:
         }
 
 
+def _resolve_document(
+    source: FindingSource,
+    by_id: dict[str, Document],
+    file_names: dict[str, str] | None,
+) -> Document | None:
+    """Resolve a model-supplied source to an uploaded document.
+
+    Models sometimes put the document heading in ``document_id`` and append a
+    document type to the file name. Fall back to a normalized name, then to a
+    quote that occurs literally on the named page of exactly one document.
+    """
+    document = by_id.get(source.document_id)
+    if document is not None:
+        return document
+
+    wanted = _normalize(source.file_name).casefold()
+    wanted = re.sub(r"\s*\([^)]*\)\s*$", "", wanted)
+    wanted = re.sub(r"\.[a-z0-9]+$", "", wanted)
+    if wanted:
+        candidates: list[Document] = []
+        for doc_id, doc in by_id.items():
+            uploaded = file_names.get(doc_id, "") if file_names else ""
+            names = {
+                _normalize(doc_id).casefold(),
+                _normalize(uploaded).casefold(),
+                _normalize(Path(uploaded).stem).casefold(),
+            }
+            if wanted in names:
+                candidates.append(doc)
+        if len(candidates) == 1:
+            return candidates[0]
+
+    quote = _normalize(source.quote)
+    if len(quote) >= 8:
+        matches = [
+            doc
+            for doc in by_id.values()
+            if 1 <= source.page <= len(doc.pages)
+            and quote in _normalize(doc.pages[source.page - 1])
+        ]
+        if len(matches) == 1:
+            return matches[0]
+    return None
+
+
 def verify_quotes(
     findings: Iterable[Finding], documents: Iterable[Document], file_names: dict[str, str] | None = None
 ) -> list[Finding]:
@@ -84,14 +130,7 @@ def verify_quotes(
     for finding in findings:
         verified_sources: list[FindingSource] = []
         for source in finding.sources:
-            document = by_id.get(source.document_id)
-            if document is None and source.file_name and file_names:
-                # Some models return the heading as document_id and the
-                # actual upload ID or filename in file_name.
-                matches = [doc for doc_id, doc in by_id.items()
-                           if source.file_name in (doc_id, file_names.get(doc_id))]
-                if len(matches) == 1:
-                    document = matches[0]
+            document = _resolve_document(source, by_id, file_names)
             if document is None:
                 continue
             if not 1 <= source.page <= len(document.pages):

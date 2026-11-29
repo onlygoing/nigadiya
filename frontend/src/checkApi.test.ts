@@ -230,4 +230,51 @@ describe("checkApi", () => {
     expect(metrics.letters).toBe(140);
     await expect(getSpellingMetrics("/api")).rejects.toThrow("Сервис метрик");
   });
+
+  it("keeps the fail-fast error, model_called and warnings from a failed POST", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        check_id: "check-failed",
+        status: "failed",
+        mode: "local",
+        model_called: false,
+        error: "ИИ-проверка не выполнена. Модель недоступна",
+        warnings: ["Локальная модель недоступна: connect error"],
+        findings: [],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await submitCheck("/api", [new File(["x"], "contract.txt")], {
+      mode: "local",
+      privacyLevel: "balanced",
+    });
+
+    expect(result).toEqual({
+      id: "check-failed",
+      status: "failed",
+      mode: "local",
+      modelCalled: false,
+      warnings: ["Локальная модель недоступна: connect error"],
+      error: "ИИ-проверка не выполнена. Модель недоступна",
+      procurementLaw: undefined,
+      findings: [],
+      example_comparison: undefined,
+    });
+  });
+
+  it("normalizes warnings and mode from a GET response", () => {
+    const result = fromBackend({
+      check_id: "check-1",
+      status: "completed",
+      mode: "local",
+      model_called: true,
+      warnings: ["Файл прочитан, но текста нет"],
+      findings: [],
+    });
+
+    expect(result.mode).toBe("local");
+    expect(result.warnings).toEqual(["Файл прочитан, но текста нет"]);
+    expect(result.modelCalled).toBe(true);
+  });
 });

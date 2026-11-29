@@ -69,10 +69,31 @@ function mockFetch(chatPost?: unknown) {
         disclaimer: "Дисклеймер",
       });
     }
+    if (url.includes("/checks")) {
+      return jsonResponse({
+        check_id: "check-1",
+        status: "completed",
+        mode: "local",
+        model_called: true,
+        findings: [],
+        warnings: [],
+      });
+    }
     return jsonResponse({});
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+function uploadContract() {
+  const input = document.querySelector(
+    'input[type="file"][multiple]',
+  ) as HTMLInputElement;
+  fireEvent.change(input, {
+    target: {
+      files: [new File(["contract"], "contract.txt", { type: "text/plain" })],
+    },
+  });
 }
 
 describe("App", () => {
@@ -161,5 +182,127 @@ describe("App", () => {
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).endsWith("/checks")),
     ).toBe(false);
+  });
+
+  it("sends the displayed local model and base URL in the real check request", async () => {
+    const fetchMock = mockFetch();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Имя локальной модели")).toHaveValue("gemma4:e4b");
+    uploadContract();
+    fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url).endsWith("/checks") && init?.method === "POST",
+        ),
+      ).toBe(true);
+    });
+    const call = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith("/checks") && init?.method === "POST",
+    )!;
+    const form = call[1]!.body as FormData;
+    expect(form.get("local_model")).toBe("gemma4:e4b");
+    expect(form.get("local_base_url")).toBe("http://127.0.0.1:11434/v1");
+  });
+
+  it("shows the fail-fast error, model_called and warnings instead of an empty success", async () => {
+    const fetchMock = mockFetch();
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).includes("/checks")) {
+        return Promise.resolve(
+          jsonResponse({
+            check_id: "check-failed",
+            status: "failed",
+            mode: "local",
+            model_called: false,
+            error: "ИИ-проверка не выполнена. Модель недоступна",
+            warnings: ["Локальная модель недоступна: connect error"],
+            findings: [],
+          }),
+        );
+      }
+      return original(input, init);
+    });
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+    });
+    uploadContract();
+    fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "ИИ-проверка не выполнена",
+      );
+    });
+    expect(screen.getByText("Модель вызывалась: нет")).toBeInTheDocument();
+    expect(
+      screen.getByText("Локальная модель недоступна: connect error"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Таблица появится после завершения проверки"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Замечаний с подтверждёнными цитатами не найдено/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps a visible processing state while the check request is running", async () => {
+    const fetchMock = mockFetch();
+    const original = fetchMock.getMockImplementation()!;
+    let finish!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).endsWith("/checks") && init?.method === "POST") {
+        return pending;
+      }
+      return original(input, init);
+    });
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Доступно ролей: 2.")).toBeInTheDocument();
+    });
+    uploadContract();
+    fireEvent.click(screen.getByRole("button", { name: "Проверить комплект" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("ИИ сопоставляет условия комплекта."),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: "Проверить комплект" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Отправка запроса и ожидание модели…"),
+    ).toBeInTheDocument();
+
+    finish(
+      jsonResponse({
+        check_id: "check-1",
+        status: "completed",
+        mode: "local",
+        model_called: true,
+        findings: [],
+        warnings: [],
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("Замечаний с подтверждёнными цитатами не найдено"),
+      ).toBeInTheDocument();
+    });
   });
 });
